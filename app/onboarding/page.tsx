@@ -1,7 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Country, City } from 'country-state-city'
 import { supabase } from '../lib/supabase'
 
 import { AGE_GROUPS as ageGroups } from '../lib/curriculum'
@@ -27,7 +26,7 @@ const TEXT = '#2D2D2D'
 const TEXT_MUTED = '#9E9188'
 
 const AVATAR_COLORS = ['#9B8EC4','#A8D5BA','#F4A7A7','#F5DFA0','#A0C4E8','#F0B8D0']
-const allCountries = Country.getAllCountries()
+type CountryOption = { isoCode: string; name: string; flag: string }
 
 export default function OnboardingPage() {
   const [step, setStep] = useState(1)
@@ -37,7 +36,11 @@ export default function OnboardingPage() {
   const [curriculum, setCurriculum] = useState('')
   const [learnStyle, setLearnStyle] = useState('')
   const [countrySearch, setCountrySearch] = useState('')
-  const [selectedCountry, setSelectedCountry] = useState<any>(null)
+  const [selectedCountry, setSelectedCountry] = useState<CountryOption | null>(null)
+  const [countries, setCountries] = useState<CountryOption[] | null>(null)
+  const [countryLoadError, setCountryLoadError] = useState(false)
+  const [countryAttempt, setCountryAttempt] = useState(0)
+  const [cityOptions, setCityOptions] = useState<{ isoCode: string; names: string[] } | null>(null)
   const [citySearch, setCitySearch] = useState('')
   const [selectedCity, setSelectedCity] = useState('')
   const [showCountryDropdown, setShowCountryDropdown] = useState(false)
@@ -54,21 +57,48 @@ export default function OnboardingPage() {
     return () => window.removeEventListener('resize', check)
   }, [])
 
-  const filteredCountries = allCountries.filter(c =>
-    c.name.toLowerCase().includes(countrySearch.toLowerCase())
-  ).slice(0, 8)
+  useEffect(() => {
+    if (step !== 3 || countries !== null) return
+    const controller = new AbortController()
+    fetch('/api/locations/countries', { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Country lookup unavailable')
+        return response.json() as Promise<CountryOption[]>
+      })
+      .then(options => { if (!controller.signal.aborted) setCountries(options) })
+      .catch(() => { if (!controller.signal.aborted) setCountryLoadError(true) })
+    return () => controller.abort()
+  }, [step, countries, countryAttempt])
 
-  const allCities = selectedCountry ? City.getCitiesOfCountry(selectedCountry.isoCode) || [] : []
-  const filteredCities = allCities.filter(c =>
-    c.name.toLowerCase().includes(citySearch.toLowerCase())
-  ).slice(0, 8)
+  const countryCode = selectedCountry?.isoCode
+  useEffect(() => {
+    if (step !== 3 || !countryCode || cityOptions?.isoCode === countryCode) return
+    const controller = new AbortController()
+    fetch(`/api/locations/${countryCode}`, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('City lookup unavailable')
+        return response.json() as Promise<string[]>
+      })
+      .then(names => { if (!controller.signal.aborted) setCityOptions({ isoCode: countryCode, names }) })
+      .catch(() => { /* A manually entered city can still be saved. */ })
+    return () => controller.abort()
+  }, [step, countryCode, cityOptions])
+
+  const countryQuery = countrySearch.toLowerCase()
+  const cityQuery = citySearch.toLowerCase()
+  const filteredCountries = countryQuery
+    ? (countries ?? []).filter(c => c.name.toLowerCase().includes(countryQuery)).slice(0, 8)
+    : []
+  const filteredCities = cityQuery && cityOptions && cityOptions.isoCode === countryCode
+    ? cityOptions.names.filter(city => city.toLowerCase().includes(cityQuery)).slice(0, 8)
+    : []
 
   function toggleSubject(s: string) {
     if (selectedSubjects.includes(s)) setSelectedSubjects(selectedSubjects.filter(x => x !== s))
     else if (selectedSubjects.length < 5) setSelectedSubjects([...selectedSubjects, s])
   }
 
-  function selectCountry(country: any) {
+  function selectCountry(country: CountryOption) {
     setSelectedCountry(country)
     setCountrySearch(country.name)
     setShowCountryDropdown(false)
@@ -76,9 +106,9 @@ export default function OnboardingPage() {
     setCitySearch('')
   }
 
-  function selectCity(city: any) {
-    setSelectedCity(city.name)
-    setCitySearch(city.name)
+  function selectCity(city: string) {
+    setSelectedCity(city)
+    setCitySearch(city)
     setShowCityDropdown(false)
   }
 
@@ -127,7 +157,7 @@ export default function OnboardingPage() {
       localStorage.removeItem('cachedLessons')
       localStorage.setItem('activeChild', JSON.stringify(childData))
 
-      router.push('/dashboard')
+      router.push(saved?.id ? `/dashboard?child=${encodeURIComponent(saved.id)}` : '/dashboard')
     } catch (e) {
       console.error(e)
     } finally {
@@ -259,8 +289,16 @@ export default function OnboardingPage() {
                 <label style={{ fontSize: 12, color: TEXT_MUTED, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: 8 }}>Country</label>
                 <div style={{ position: 'relative' }}>
                   <input style={inputStyle} placeholder="Search country..." value={countrySearch}
-                    onChange={e => { setCountrySearch(e.target.value); setShowCountryDropdown(true); setSelectedCountry(null) }}
+                    onChange={e => { setCountrySearch(e.target.value); setShowCountryDropdown(true); setSelectedCountry(null); setSelectedCity(''); setCitySearch('') }}
                     onFocus={() => setShowCountryDropdown(true)} />
+                  {countryLoadError && countries === null && (
+                    <p role="status" style={{ color: TEXT_MUTED, fontSize: 13 }}>
+                      Could not load country suggestions.{' '}
+                      <button type="button" onClick={() => { setCountryLoadError(false); setCountryAttempt(n => n + 1) }}>
+                        Try again
+                      </button>
+                    </p>
+                  )}
                   {showCountryDropdown && countrySearch.length > 0 && filteredCountries.length > 0 && (
                     <div style={dropdownStyle}>
                       {filteredCountries.map(c => (
@@ -285,12 +323,12 @@ export default function OnboardingPage() {
                     onFocus={() => setShowCityDropdown(true)} />
                   {showCityDropdown && citySearch.length > 0 && filteredCities.length > 0 && (
                     <div style={dropdownStyle}>
-                      {filteredCities.map((c, i) => (
-                        <div key={i} style={{ padding: '12px 16px', cursor: 'pointer', fontSize: 14, borderBottom: `1px solid ${BEIGE_BORDER}`, fontFamily: 'inherit' }}
+                      {filteredCities.map(c => (
+                        <div key={c} style={{ padding: '12px 16px', cursor: 'pointer', fontSize: 14, borderBottom: `1px solid ${BEIGE_BORDER}`, fontFamily: 'inherit' }}
                           onMouseDown={() => selectCity(c)}
                           onMouseEnter={e => (e.currentTarget.style.background = BEIGE)}
                           onMouseLeave={e => (e.currentTarget.style.background = BEIGE_CARD)}>
-                          {c.name}
+                          {c}
                         </div>
                       ))}
                     </div>
