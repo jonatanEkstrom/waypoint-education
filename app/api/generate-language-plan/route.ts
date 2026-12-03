@@ -89,7 +89,7 @@ Rules:
   try {
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
     const message = await client.messages.create({
-      model: 'claude-sonnet-4-5',
+      model: 'claude-sonnet-4-6',
       max_tokens: 4000,
       messages: [{ role: 'user', content: prompt }]
     }, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(40_000)]) })
