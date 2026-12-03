@@ -305,6 +305,7 @@ export default function LittleReadersPage() {
   const [child, setChild] = useState<Child | null>(null)
   const [children, setChildren] = useState<Child[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const [isMobile, setIsMobile] = useState(false)
@@ -352,44 +353,42 @@ export default function LittleReadersPage() {
   useEffect(() => { init() }, [])
 
   async function init() {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (user) {
+    setLoading(true)
+    setLoadError(false)
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser()
+      if (authError && authError.name !== 'AuthSessionMissingError') throw authError
+      if (!user) { router.replace('/auth'); return }
       setUserId(user.id)
-      const { data: allChildren } = await supabase
+      const { data: allChildren, error } = await supabase
         .from('children')
         .select('id, name, age_group, language_learning')
         .eq('user_id', user.id)
-      if (allChildren) setChildren(allChildren)
-
-      const stored = localStorage.getItem('activeChild')
-      if (stored) {
-        try {
-          const active = JSON.parse(stored)
-          if (active.user_id === user.id && active.id) {
-            const match = allChildren?.find(c => c.id === active.id)
-            const resolved = match ?? active
-            setChild(resolved)
-            await loadProgress(user.id, resolved.id, match?.language_learning ?? active.language_learning)
-            setLoading(false)
-            return
-          }
-        } catch {}
+      if (error) throw error
+      setChildren(allChildren ?? [])
+      let active: { id?: string; user_id?: string } | null = null
+      try { active = JSON.parse(localStorage.getItem('activeChild') ?? 'null') } catch { /* Choose a child below. */ }
+      const matched = active?.user_id === user.id ? allChildren?.find(c => c.id === active?.id) : null
+      const resolved = matched ?? (allChildren?.length === 1 ? allChildren[0] : null)
+      if (resolved) {
+        await loadProgress(user.id, resolved.id, resolved.language_learning)
+        setChild(resolved)
       }
-      if (allChildren?.length === 1) {
-        setChild(allChildren[0])
-        await loadProgress(user.id, allChildren[0].id, allChildren[0].language_learning)
-      }
+    } catch {
+      setLoadError(true)
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   async function loadProgress(uid: string, childId: string, languageLearning?: string) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('little_readers_progress')
       .select('known_words, language, current_level, level2_progress, level3_progress, last_session')
       .eq('user_id', uid)
       .eq('child_id', childId)
       .maybeSingle()
+    if (error) throw error
 
     // Level 1: letters stored with LETTER_ prefix in known_words
     const letters = new Set<string>()
@@ -619,8 +618,17 @@ export default function LittleReadersPage() {
     setWelcomeBack(false)
     setWelcomeDismissed(false)
     clearCvcTimers()
-    if (userId) await loadProgress(userId, c.id, c.language_learning)
-    else { buildDeck(new Set()); setExploredLetters(new Set()); setMasteredCvc(new Set()); setCvcSessionOrder(buildCvcSession(new Set())); setShowLevelSelector(true) }
+    if (userId) {
+      setLoading(true)
+      setLoadError(false)
+      try {
+        await loadProgress(userId, c.id, c.language_learning)
+      } catch {
+        setLoadError(true)
+      } finally {
+        setLoading(false)
+      }
+    } else { buildDeck(new Set()); setExploredLetters(new Set()); setMasteredCvc(new Set()); setCvcSessionOrder(buildCvcSession(new Set())); setShowLevelSelector(true) }
   }
 
   async function selectLevel(lv: 1|2|3) {
@@ -644,6 +652,10 @@ export default function LittleReadersPage() {
     : selectedLevel === 2
     ? `You know ${masteredCvc.size} word${masteredCvc.size !== 1 ? 's' : ''} so far!`
     : `You know ${knownWords.size} word${knownWords.size !== 1 ? 's' : ''} so far!`
+
+  if (loadError && !loading) {
+    return <main className="p-8"><p role="alert">Could not load reading progress. No progress has been reset.</p><button className="underline" onClick={() => child && userId ? void selectChild(child) : void init()}>Try again</button></main>
+  }
 
   if (loading) {
     return (

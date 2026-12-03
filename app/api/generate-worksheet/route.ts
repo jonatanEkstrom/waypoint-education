@@ -92,7 +92,7 @@ Return ONLY valid JSON, no other text:
       model: 'claude-sonnet-4-6',
       max_tokens: 2000,
       messages: [{ role: 'user', content: prompt }]
-    })
+    }, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]), maxRetries: 0 })
 
     const content = message.content[0]
     if (content.type !== 'text') throw new Error('Unexpected response type')

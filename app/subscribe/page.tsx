@@ -1,4 +1,5 @@
 'use client'
+import { deadlineSignal } from '../lib/request-deadline'
 import { useState, useEffect } from 'react'
 import { useOfferLive, halfPrice } from '../lib/offer'
 import { useRouter } from 'next/navigation'
@@ -91,7 +92,7 @@ export default function SubscribePage() {
 
       const res = await fetch('/api/stripe/checkout', {
         method: 'POST',
-        signal: AbortSignal.timeout(20_000),
+        signal: deadlineSignal(20_000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ price_id: priceId, billing: planKey }),
       })

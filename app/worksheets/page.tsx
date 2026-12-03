@@ -1,4 +1,5 @@
 'use client'
+import { requestJson } from '../lib/request-deadline'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 
@@ -56,6 +57,7 @@ export default function WorksheetsPage() {
   const [shortAnswers, setShortAnswers] = useState<{[key: number]: string}>({})
   const [shortFeedback, setShortFeedback] = useState<{[key: number]: any}>({})
   const [shortChecking, setShortChecking] = useState(false)
+  const [shortError, setShortError] = useState(false)
   const [shortChecked, setShortChecked] = useState(false)
 
   useEffect(() => {
@@ -79,7 +81,7 @@ export default function WorksheetsPage() {
       router.push('/worksheets/colour-by-number')
       return
     }
-    if (!subject) return
+    if (!subject || loading || shortChecking) return
     setError('')
     setLoading(true)
     setWorksheet(null)
@@ -91,9 +93,10 @@ export default function WorksheetsPage() {
     setTfChecked(false)
     setShortAnswers({})
     setShortFeedback({})
+    setShortError(false)
     setShortChecked(false)
     try {
-      const res = await fetch('/api/generate-worksheet', {
+      const data = await requestJson<{ worksheet?: any }>('/api/generate-worksheet', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -101,13 +104,14 @@ export default function WorksheetsPage() {
           theme, child_id: child?.id, concept_id: conceptId,
         })
       })
-      const data = await res.json()
-      if (!res.ok || !data.worksheet) throw new Error('Worksheet generation failed')
-      if (data.worksheet) {
-        setWorksheet(data.worksheet)
-        const rights = data.worksheet.matching.pairs.map((p: any) => p.right)
-        setShuffledRight([...rights].sort(() => Math.random() - 0.5))
+      const next = data.worksheet
+      if (!next || !Array.isArray(next.matching?.pairs) || !Array.isArray(next.fillblank?.sentences)
+        || !Array.isArray(next.truefalse?.statements) || !Array.isArray(next.shortanswer?.questions)) {
+        throw new Error('Worksheet generation failed')
       }
+      const rights = next.matching.pairs.map((p: any) => p.right)
+      setShuffledRight([...rights].sort(() => Math.random() - 0.5))
+      setWorksheet(next)
     } catch (e) {
       console.error(e)
       setError('Could not create this worksheet. Please try again.')
@@ -119,16 +123,17 @@ export default function WorksheetsPage() {
   async function checkShortAnswers() {
     if (shortChecking) return
     setShortChecking(true)
+    setShortError(false)
     try {
       const questions = worksheet.shortanswer.questions.map((q: string, i: number) => ({
         question: q, answer: shortAnswers[i] || ''
       }))
-      const res = await fetch('/api/check-answers', {
+      const data = await requestJson<{ feedback?: any[] }>('/api/check-answers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ questions, age_group: child?.age_group, subject })
       })
-      const data = await res.json()
+      if (!Array.isArray(data.feedback)) throw new Error('Answer check failed')
       if (data.feedback) {
         const feedbackMap: any = {}
         data.feedback.forEach((f: any, i: number) => { feedbackMap[i] = f })
@@ -137,6 +142,7 @@ export default function WorksheetsPage() {
       }
     } catch (e) {
       console.error(e)
+      setShortError(true)
     } finally {
       setShortChecking(false)
     }
@@ -341,7 +347,7 @@ export default function WorksheetsPage() {
           </div>
 
           {error && <p role="alert">{error}</p>}
-          <button onClick={generateWorksheet} disabled={loading || !subject}
+          <button onClick={generateWorksheet} disabled={loading || shortChecking || !subject}
             style={{ width: '100%', padding: 14, borderRadius: 100, border: 'none', background: PRIMARY, color: 'white', fontSize: 15, fontWeight: 800, cursor: loading || !subject ? 'not-allowed' : 'pointer', opacity: loading || !subject ? 0.4 : 1, fontFamily: 'inherit', transition: 'all 0.15s' }}>
             {loading ? '✨ Creating worksheet...' : '✨ Generate worksheet'}
           </button>
@@ -351,7 +357,7 @@ export default function WorksheetsPage() {
           <div style={{ textAlign: 'center', padding: 40 }}>
             <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
             <p style={{ color: TEXT_MUTED, fontSize: 15, fontWeight: 600 }}>Creating worksheet for {child?.name}...</p>
-            <p style={{ color: BEIGE_BORDER, fontSize: 13 }}>This takes about 10 seconds ✨</p>
+            <p style={{ color: BEIGE_BORDER, fontSize: 13 }}>Still working. You can try again if the request times out.</p>
           </div>
         )}
 
@@ -473,6 +479,7 @@ export default function WorksheetsPage() {
                   </div>
                 )
               })}
+              {shortError && <p role="alert">Could not check your answers. They are still here. Try again.</p>}
               {!shortChecked && (
                 <button onClick={checkShortAnswers} disabled={shortChecking}
                   style={{ padding: '10px 24px', borderRadius: 100, border: 'none', background: PRIMARY, color: 'white', fontSize: 13, fontWeight: 700, cursor: shortChecking ? 'not-allowed' : 'pointer', opacity: shortChecking ? 0.6 : 1, fontFamily: 'inherit' }}>

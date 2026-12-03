@@ -1,4 +1,5 @@
 'use client'
+import { deadlineSignal } from '../lib/request-deadline'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
@@ -47,6 +48,7 @@ export default function OnboardingPage() {
   const [showCityDropdown, setShowCityDropdown] = useState(false)
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(false)
+  const [saveError, setSaveError] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const router = useRouter()
 
@@ -60,7 +62,7 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (step !== 3 || countries !== null) return
     const controller = new AbortController()
-    fetch('/api/locations/countries', { signal: controller.signal })
+    fetch('/api/locations/countries', { signal: deadlineSignal(8_000, controller.signal) })
       .then(response => {
         if (!response.ok) throw new Error('Country lookup unavailable')
         return response.json() as Promise<CountryOption[]>
@@ -74,7 +76,7 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (step !== 3 || !countryCode || cityOptions?.isoCode === countryCode) return
     const controller = new AbortController()
-    fetch(`/api/locations/${countryCode}`, { signal: controller.signal })
+    fetch(`/api/locations/${countryCode}`, { signal: deadlineSignal(8_000, controller.signal) })
       .then(response => {
         if (!response.ok) throw new Error('City lookup unavailable')
         return response.json() as Promise<string[]>
@@ -115,6 +117,7 @@ export default function OnboardingPage() {
   async function handleFinish() {
     if (loading) return
     setLoading(true)
+    setSaveError(false)
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { router.push('/auth'); return }
@@ -123,10 +126,11 @@ export default function OnboardingPage() {
       const city = selectedCity || citySearch
 
       // Räkna befintliga barn för color_index
-      const { data: existing } = await supabase.from('children').select('id').eq('user_id', user.id)
+      const { data: existing, error: countError } = await supabase.from('children').select('id').eq('user_id', user.id)
+      if (countError) throw countError
       const colorIndex = (existing?.length || 0) % AVATAR_COLORS.length
 
-      const { data: saved } = await supabase.from('children').insert({
+      const { data: saved, error: saveError } = await supabase.from('children').insert({
         name,
         age_group: age,
         city,
@@ -139,8 +143,10 @@ export default function OnboardingPage() {
         user_id: user.id
       }).select().single()
 
+      if (saveError || !saved?.id) throw saveError ?? new Error('Profile was not saved')
       const childData = {
-        id: saved?.id || Date.now().toString(),
+        id: saved.id,
+        user_id: user.id,
         name,
         age_group: age,
         city,
@@ -157,9 +163,10 @@ export default function OnboardingPage() {
       localStorage.removeItem('cachedLessons')
       localStorage.setItem('activeChild', JSON.stringify(childData))
 
-      router.push(saved?.id ? `/dashboard?child=${encodeURIComponent(saved.id)}` : '/dashboard')
+      router.push(`/dashboard?child=${encodeURIComponent(saved.id)}`)
     } catch (e) {
       console.error(e)
+      setSaveError(true)
     } finally {
       setLoading(false)
     }
@@ -361,6 +368,7 @@ export default function OnboardingPage() {
                   placeholder="e.g. dyslexic, bilingual, loves outdoor learning..."
                   value={notes} onChange={e => setNotes(e.target.value)}/>
               </div>
+              {saveError && <p role="alert">Could not confirm that the profile was saved. Your details are still here. Check Children before retrying.</p>}
               <div style={{ display: 'flex', gap: 12 }}>
                 <button style={backBtn} onClick={() => setStep(3)}>←</button>
                 <button style={{ ...primaryBtn, opacity: learnStyle && !loading ? 1 : 0.4 }}

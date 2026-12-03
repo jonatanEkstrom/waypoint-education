@@ -118,7 +118,7 @@ OUTPUT this exact JSON:
       model: 'claude-sonnet-4-6',
       max_tokens: 1500,
       messages: [{ role: 'user', content: prompt }],
-    })
+    }, { signal: AbortSignal.any([req.signal, AbortSignal.timeout(27_000)]), maxRetries: 0 })
 
     const content = message.content[0]
     if (content.type !== 'text') throw new Error('Unexpected response type')
