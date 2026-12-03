@@ -4,6 +4,7 @@ import QuickCheck from './lesson-quick-check'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
+import { deadlineSignal } from '../lib/request-deadline'
 
 import { curriculumBand, CURRICULUM_SUBJECTS } from '../lib/curriculum'
 
@@ -289,7 +290,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
         status,
         completed_at: status === 'completed' ? new Date().toISOString() : null,
       }, { onConflict: 'child_id,concept_id', ignoreDuplicates: status === 'needs_review' })
-        .abortSignal(AbortSignal.timeout(10_000))
+        .abortSignal(deadlineSignal(10_000))
       if (error) throw error
       await loadLesson(selectedSubjectSlug)
     } catch (e) {
@@ -314,7 +315,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
     if (!child || !child.language_learning || child.language_learning === 'None' || langLoading) return
     const language = child.language_learning
     const calendarWeek = getWeekNumber()
-    const signal = AbortSignal.timeout(55_000)
+    const signal = deadlineSignal(55_000)
 
     setLangTimedOut(false)
     setLangReview(false)
@@ -373,7 +374,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
           language_week: week,
           plan,
         }, { onConflict: 'child_id,language,calendar_week', ignoreDuplicates: true })
-          .abortSignal(AbortSignal.timeout(10_000))
+          .abortSignal(deadlineSignal(10_000))
           .then(({ error }) => {
             if (error) console.error('[Language] Could not save plan:', error.code)
           }, () => console.error('[Language] Could not save plan'))
@@ -413,7 +414,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
         plan: langPlan,
         quiz_answers: langQuizAnswers,
       }, { onConflict: 'child_id,language,calendar_week' })
-        .abortSignal(AbortSignal.timeout(10_000))
+        .abortSignal(deadlineSignal(10_000))
       if (error) throw error
       setLangQuizSubmitted(true)
     } catch {

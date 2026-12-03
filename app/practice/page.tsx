@@ -1,4 +1,5 @@
 'use client'
+import { deadlineSignal, requestJson } from '../lib/request-deadline'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
@@ -87,6 +88,7 @@ export default function PracticePage() {
   const [answer,         setAnswer]         = useState('')
   const [showHint,       setShowHint]       = useState(false)
   const [feedback,       setFeedback]       = useState<any>(null)
+  const [requestError, setRequestError] = useState('')
   const [sessionCount,   setSessionCount]   = useState(0)
   const [hover,          setHover]          = useState<string | null>(null)
   const [isMobile,       setIsMobile]       = useState(false)
@@ -102,7 +104,9 @@ export default function PracticePage() {
   useEffect(() => {
     const stored = localStorage.getItem('activeChild')
     if (!stored) { router.push('/dashboard/children'); return }
-    const c = JSON.parse(stored)
+    let c
+    try { c = JSON.parse(stored) } catch { router.replace('/dashboard/children'); return }
+    if (!c?.id || typeof c.age_group !== 'string') { router.replace('/dashboard/children'); return }
     setChild(c)
 
     const def = getDefaultTrack(c.age_group)
@@ -140,12 +144,14 @@ export default function PracticePage() {
         .eq('child_id', child.id)
         .order('created_at', { ascending: false })
         .limit(5)
+        .abortSignal(deadlineSignal(1_200))
       return data?.map((r: any) => r.subject) || []
     } catch { return [] }
   }
 
   async function generateExercise() {
     if (!subject || !track || !child) return
+    setRequestError('')
     setStep('generating')
     setExercise(null)
     setAnswer('')
@@ -153,9 +159,13 @@ export default function PracticePage() {
     setShowHint(false)
     setFeedback(null)
 
-    const previousTopics = await loadPreviousTopics()
     try {
-      const res = await fetch('/api/practice/generate', {
+      // History is useful, but never make it a prerequisite for a new exercise.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const previousTopics = await Promise.race([loadPreviousTopics(), new Promise<string[]>(resolve => {
+        timer = setTimeout(() => resolve([]), 1_200)
+      })]).finally(() => clearTimeout(timer))
+      const data = await requestJson<{ exercise?: any }>('/api/practice/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -168,10 +178,16 @@ export default function PracticePage() {
           previous_topics: previousTopics,
         }),
       })
-      const data = await res.json()
-      if (data.exercise) { setExercise(data.exercise); setStep('exercise') }
-      else setStep('select')
-    } catch { setStep('select') }
+      if (!data.exercise || !['multiple_choice', 'short_answer', 'essay', 'problem'].includes(data.exercise.type)
+        || (data.exercise.type === 'multiple_choice' && !data.exercise.options?.length)) {
+        throw new Error('Exercise unavailable')
+      }
+      setExercise(data.exercise)
+      setStep('exercise')
+    } catch {
+      setRequestError('Could not create an exercise. Your subject is still selected. Try again.')
+      setStep('select')
+    }
   }
 
   async function submitAnswer() {
@@ -179,9 +195,10 @@ export default function PracticePage() {
     const finalAnswer = exercise.type === 'multiple_choice' ? selectedOption : answer.trim()
     if (!finalAnswer) return
 
+    setRequestError('')
     setStep('evaluating')
     try {
-      const res = await fetch('/api/practice/evaluate', {
+      const data = await requestJson<{ feedback?: any }>('/api/practice/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -190,13 +207,16 @@ export default function PracticePage() {
           child_name: child.name,
         }),
       })
-      const data = await res.json()
+      if (!data.feedback) throw new Error('Feedback unavailable')
       if (data.feedback) {
         setFeedback(data.feedback)
         setStep('feedback')
         saveSession(finalAnswer, data.feedback)
-      } else setStep('exercise')
-    } catch { setStep('exercise') }
+      }
+    } catch {
+      setRequestError('Could not check your answer. Your answer is still here. Try again.')
+      setStep('exercise')
+    }
   }
 
   async function saveSession(userAnswer: string, fb: any) {
@@ -215,6 +235,7 @@ export default function PracticePage() {
   }
 
   function resetToSelect() {
+    setRequestError('')
     setSubject(null); setExercise(null); setFeedback(null)
     setAnswer(''); setSelectedOption(null); setShowHint(false)
     setStep('select')
@@ -285,6 +306,8 @@ export default function PracticePage() {
       <div style={{ maxWidth: 680, margin: '0 auto', padding: isMobile ? '20px 14px' : '32px 24px' }}>
 
         {/* ── TRACK PICKER (13+ only) ──────────────────────────────────────── */}
+        {requestError && <p role="alert">{requestError}</p>}
+
         {step === 'track-pick' && (
           <div style={{ animation: 'fadeIn 0.3s ease' }}>
             <div style={{ textAlign: 'center', marginBottom: 28 }}>

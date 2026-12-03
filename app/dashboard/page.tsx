@@ -7,22 +7,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (!user) redirect('/auth')
 
   const admin = adminClient()
-  const profile = await getAccessProfile(admin, user.id)
-  if (!hasAccess(profile)) redirect('/subscribe')
-
   const { child } = await searchParams
-  let selectedChild = null
-  if (child !== undefined) {
-    if (typeof child !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(child)) redirect('/dashboard/children')
-    const { data, error } = await admin.from('children')
-      .select('id, user_id, name, age_group, city, country, language_learning, subjects')
-      .eq('id', child)
-      .eq('user_id', user.id)
-      .maybeSingle()
-    if (error) throw error
-    if (!data) redirect('/dashboard/children')
-    selectedChild = data
-  }
+  const validChild = typeof child === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(child)
+
+  // Both reads depend only on the verified user, not on each other. Render
+  // nothing from the child lookup unless the account also passes the paywall.
+  const [profile, childResult] = await Promise.all([
+    getAccessProfile(admin, user.id),
+    validChild
+      ? admin.from('children')
+        .select('id, user_id, name, age_group, city, country, language_learning, subjects')
+        .eq('id', child)
+        .eq('user_id', user.id)
+        .maybeSingle()
+      : null,
+  ])
+  if (!hasAccess(profile)) redirect('/subscribe')
+  if (childResult?.error) throw childResult.error
+  const selectedChild = childResult?.data ?? null
+  if (child !== undefined && !selectedChild) redirect('/dashboard/children')
 
   return <LessonDashboard
     key={selectedChild?.id ?? user.id}

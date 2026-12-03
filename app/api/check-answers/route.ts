@@ -45,7 +45,7 @@ Be encouraging and age-appropriate for ${age_group}. If the answer is partially 
       model: 'claude-sonnet-4-6',
       max_tokens: 1000,
       messages: [{ role: 'user', content: prompt }]
-    })
+    }, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]), maxRetries: 0 })
 
     const content = message.content[0]
     if (content.type !== 'text') throw new Error('Unexpected response type')

@@ -123,6 +123,7 @@ function Tag({ label, value, color, bg }: { label: string; value: string; color:
 export default function LAReportPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
+  const [initialError, setInitialError] = useState(false)
   const [fetching, setFetching] = useState(false)
   const [user, setUser] = useState<any>(null)
   const [children, setChildren] = useState<Child[]>([])
@@ -144,31 +145,40 @@ export default function LAReportPage() {
   useEffect(() => { init() }, [])
 
   async function init() {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { router.push('/auth'); return }
-    setUser(user)
+    setLoading(true)
+    setInitialError(false)
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser()
+      if (authError && authError.name !== 'AuthSessionMissingError') throw authError
+      if (!user) { router.push('/auth'); return }
+      setUser(user)
 
-    const { data: kids } = await supabase
-      .from('children')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('name')
+      const { data: kids, error: childrenError } = await supabase
+        .from('children')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('name')
 
-    if (kids?.length) {
-      setChildren(kids)
-      let active: Child = kids[0]
-      try {
-        const stored = localStorage.getItem('activeChild')
-        if (stored) {
-          const a = JSON.parse(stored)
-          const match = kids.find((k: Child) => k.id === a.id)
-          if (match) active = match
-        }
-      } catch {}
-      setSelected(active)
-      await fetchData(user.id, active)
+      if (childrenError) throw childrenError
+      if (kids?.length) {
+        setChildren(kids)
+        let active: Child = kids[0]
+        try {
+          const stored = localStorage.getItem('activeChild')
+          if (stored) {
+            const a = JSON.parse(stored)
+            const match = kids.find((k: Child) => k.id === a.id)
+            if (match) active = match
+          }
+        } catch {}
+        setSelected(active)
+        await fetchData(user.id, active)
+      }
+    } catch {
+      setInitialError(true)
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   async function fetchData(userId: string, child: Child) {
@@ -178,32 +188,37 @@ export default function LAReportPage() {
     setJournal([])
     setPlans([])
     setCompletedGoals([])
-    const [journalRes, plansRes, progressRes] = await Promise.all([
-      supabase
-        .from('journal_entries')
-        .select('id, date, city, country, text, story')
-        .eq('user_id', userId)
-        .eq('child_id', child.id)
-        .order('created_at', { ascending: true }),
-      supabase
-        .from('language_plans')
-        .select('language, calendar_week, plan')
-        .eq('user_id', userId)
-        .eq('child_id', child.id)
-        .order('calendar_week', { ascending: true }),
-      supabase.from('child_progress').select('concept_id').eq('child_id', child.id).eq('status', 'completed'),
-    ])
-    if (request !== reportRequest.current) return
-    const ids = [...new Set((progressRes.data ?? []).map(row => row.concept_id))]
-    const { data: goals, error: goalsError } = ids.length
-      ? await supabase.from('curriculum_concepts').select('id, concept_name').in('id', ids).order('concept_name')
-      : { data: [], error: null }
-    if (request !== reportRequest.current) return
-    setReportError(!!(journalRes.error || plansRes.error || progressRes.error || goalsError))
-    setJournal(journalRes.data ?? [])
-    setPlans(plansRes.data ?? [])
-    setCompletedGoals((goals ?? []).map(goal => ({ id: goal.id, name: goal.concept_name })))
-    setFetching(false)
+    try {
+      const [journalRes, plansRes, progressRes] = await Promise.all([
+        supabase
+          .from('journal_entries')
+          .select('id, date, city, country, text, story')
+          .eq('user_id', userId)
+          .eq('child_id', child.id)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('language_plans')
+          .select('language, calendar_week, plan')
+          .eq('user_id', userId)
+          .eq('child_id', child.id)
+          .order('calendar_week', { ascending: true }),
+        supabase.from('child_progress').select('concept_id').eq('child_id', child.id).eq('status', 'completed'),
+      ])
+      if (request !== reportRequest.current) return
+      const ids = [...new Set((progressRes.data ?? []).map(row => row.concept_id))]
+      const { data: goals, error: goalsError } = ids.length
+        ? await supabase.from('curriculum_concepts').select('id, concept_name').in('id', ids).order('concept_name')
+        : { data: [], error: null }
+      if (request !== reportRequest.current) return
+      setReportError(!!(journalRes.error || plansRes.error || progressRes.error || goalsError))
+      setJournal(journalRes.data ?? [])
+      setPlans(plansRes.data ?? [])
+      setCompletedGoals((goals ?? []).map(goal => ({ id: goal.id, name: goal.concept_name })))
+    } catch {
+      if (request === reportRequest.current) setReportError(true)
+    } finally {
+      if (request === reportRequest.current) setFetching(false)
+    }
   }
 
   async function changeChild(child: Child) {
@@ -267,6 +282,8 @@ export default function LAReportPage() {
       </div>
     )
   }
+
+  if (initialError) return <main className="p-8"><p role="alert">Could not load the report. Please try again.</p><button className="underline" onClick={init}>Try again</button></main>
 
   return (
     <div style={{ minHeight: '100vh', background: BEIGE, fontFamily: 'system-ui, sans-serif', color: TEXT }}>
@@ -429,7 +446,7 @@ export default function LAReportPage() {
 
         <Divider />
 
-        {reportError && <p role="alert">Some records could not be loaded. Select the child again to retry before printing.</p>}
+        {reportError && <p role="alert">Some records could not be loaded. <button className="underline" onClick={() => user && selected && void fetchData(user.id, selected)}>Try again</button> before printing.</p>}
 
         {/* ── Section 3: Lesson Plans ── */}
         <div className="page-break" style={{ paddingTop: 44, marginBottom: 8 }}>

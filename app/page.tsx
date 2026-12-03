@@ -1,5 +1,7 @@
-import { permanentRedirect } from 'next/navigation'
+import type { Metadata } from 'next'
 
-export default function Home() {
-  permanentRedirect('/landing')
+export const metadata: Metadata = {
+  alternates: { canonical: '/landing' },
 }
+
+export { default } from './landing/page'
