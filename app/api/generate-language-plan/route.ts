@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { requireAccess } from '@/app/lib/server/access'
 import { curriculumBand } from '@/app/lib/curriculum'
+import { languageStarterWeek } from '@/app/lib/server/language-starter-week'
 import { englishPreschoolStarterWeek } from '@/app/lib/server/english-starter-week'
 import { swedishStarterWeek, swedishTeenStarterWeek } from '@/app/lib/server/swedish-starter-week'
 
@@ -121,6 +122,11 @@ Rules:
         status: error instanceof Anthropic.APIError ? error.status : undefined,
       })
     }
+  }
+
+  if (language_week === 1 && !request.signal.aborted) {
+    const starter = languageStarterWeek(language, band)
+    if (starter) return Response.json(starter)
   }
 
   return Response.json({ error: 'language_plan_unavailable' }, { status: 503 })

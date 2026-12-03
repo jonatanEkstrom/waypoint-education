@@ -73,6 +73,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
   const [langPlan, setLangPlan] = useState<any>(null)
   const [langLoading, setLangLoading] = useState(false)
   const [langTimedOut, setLangTimedOut] = useState(false)
+  const [langReview, setLangReview] = useState(false)
   const [langWeek, setLangWeek] = useState(1)
   const [langCalendarWeek, setLangCalendarWeek] = useState<number | null>(null)
   const [langActiveDay, setLangActiveDay] = useState(getTodayName())
@@ -316,7 +317,9 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
     const signal = AbortSignal.timeout(55_000)
 
     setLangTimedOut(false)
+    setLangReview(false)
     setLangLoading(true)
+    let reviewPlan: typeof langPlan = null
     try {
       const plans = () => supabase.from('language_plans')
       const { data: existing, error: findError } = await plans()
@@ -342,6 +345,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
           .abortSignal(signal)
         if (historyError) throw historyError
 
+        reviewPlan = previous?.[0]?.plan ?? null
         week = (count ?? 0) + 1
         setLangWeek(week)
         const response = await fetch('/api/generate-language-plan', {
@@ -382,6 +386,12 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
       setLangQuizSubmitted(!!existing?.quiz_answers)
     } catch (error) {
       setLangTimedOut(signal.aborted)
+      setLangPlan(reviewPlan)
+      if (reviewPlan) {
+        setLangActiveDay('Monday')
+        setLangCalendarWeek(null)
+        setLangReview(true)
+      }
       console.error('[Language] Could not load plan:', error instanceof Error ? error.name : 'DatabaseError')
     } finally {
       setLangLoading(false)
@@ -389,7 +399,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
   }
 
   async function saveLanguageQuiz() {
-    if (!child || !langPlan || langCalendarWeek === null || langQuizSaving || langQuizSubmitted) return
+    if (!child || !langPlan || langReview || langCalendarWeek === null || langQuizSaving || langQuizSubmitted) return
     setLangQuizSaving(true)
     setLangQuizSaveError(false)
     try {
@@ -850,6 +860,12 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
 
             {!langLoading && langPlan && (
               <>
+                {langReview && (
+                  <div role="status" style={{ marginBottom: 16 }}>
+                    <p>The new week is unavailable. You can review your last saved week here.</p>
+                    <button onClick={loadLanguagePlan}>Retry new week</button>
+                  </div>
+                )}
                 {/* Week header */}
                 <div style={{ background: 'linear-gradient(135deg, #6B8FD6, #9B8EC4)', borderRadius: 20, padding: '20px 24px', marginBottom: 24, color: 'white' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.05em', opacity: 0.85 }}>
@@ -884,7 +900,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
                       {day}
                     </button>
                   ))}
-                  <button onClick={() => setLangActiveDay('Quiz')}
+                  <button hidden={langReview} onClick={() => setLangActiveDay('Quiz')}
                     className={`day-btn${langActiveDay === 'Quiz' ? ' active' : ''}`}
                     style={{ padding: '10px 18px', borderRadius: 100, border: `2px solid ${langActiveDay === 'Quiz' ? '#6B8FD6' : BEIGE_BORDER}`, background: langActiveDay === 'Quiz' ? '#6B8FD6' : BEIGE_CARD, color: langActiveDay === 'Quiz' ? 'white' : TEXT_MUTED, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' as const, fontFamily: 'inherit' }}>
                     🧠 Quiz
@@ -959,7 +975,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
                 })()}
 
                 {/* Weekly quiz */}
-                {langActiveDay === 'Quiz' && langPlan.weekly_quiz && (
+                {!langReview && langActiveDay === 'Quiz' && langPlan.weekly_quiz && (
                   <div style={{ background: BEIGE_CARD, borderRadius: 20, padding: 24, border: `2px solid ${BEIGE_BORDER}`, animation: 'fadeIn 0.2s ease' }}>
                     <h3 style={{ fontFamily: 'Georgia,serif', fontSize: 20, color: TEXT, marginBottom: 20 }}>Weekly Review Quiz</h3>
                     {langPlan.weekly_quiz.map((q: any, qi: number) => {
