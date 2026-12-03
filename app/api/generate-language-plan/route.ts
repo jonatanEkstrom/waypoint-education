@@ -90,24 +90,38 @@ Rules:
 - Keep each field concise — displayed on a screen
 - ONLY return JSON`
 
-  try {
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
-    const message = await client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 4000,
-      messages: [{ role: 'user', content: prompt }]
-    }, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(40_000)]) })
-    const text = message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
-    const plan = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```\s*$/g, '').trim())
-    if (plan?.week_number !== language_week || typeof plan.week_theme !== 'string' ||
-        typeof plan.weekly_summary !== 'string' || !Array.isArray(plan.vocabulary) ||
-        !Array.isArray(plan.days) || plan.days.length !== 5 ||
-        !Array.isArray(plan.weekly_quiz) || plan.weekly_quiz.length !== 5) {
-      throw new Error('Incomplete language plan')
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
+  const attempts = [
+    { model: process.env.ANTHROPIC_LANGUAGE_PLAN_MODEL || 'claude-sonnet-4-6', timeout: 22_000 },
+    { model: process.env.ANTHROPIC_LANGUAGE_PLAN_FALLBACK_MODEL || 'claude-haiku-4-5-20251001', timeout: 18_000 },
+  ]
+
+  for (const { model, timeout } of attempts) {
+    if (request.signal.aborted) break
+    try {
+      const message = await client.messages.create({
+        model,
+        max_tokens: 4000,
+        messages: [{ role: 'user', content: prompt }],
+      }, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]) })
+      const text = message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('').trim()
+      const plan = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''))
+      if (plan?.week_number !== language_week || typeof plan.week_theme !== 'string' ||
+          typeof plan.weekly_summary !== 'string' || !Array.isArray(plan.vocabulary) ||
+          !Array.isArray(plan.days) || plan.days.length !== 5 || !Array.isArray(plan.weekly_quiz) ||
+          plan.weekly_quiz.length !== 5) {
+        throw new Error('Incomplete language plan')
+      }
+      return Response.json(plan)
+    } catch (error) {
+      if (request.signal.aborted) break
+      console.warn('[generate-language-plan] Model attempt failed', {
+        model,
+        error: error instanceof Error ? error.name : 'UnknownError',
+        status: error instanceof Anthropic.APIError ? error.status : undefined,
+      })
     }
-    return Response.json(plan)
-  } catch (error) {
-    console.error('[generate-language-plan] Failed:', error instanceof Error ? error.name : 'UnknownError')
-    return Response.json({ error: 'language_plan_unavailable' }, { status: 503 })
   }
+
+  return Response.json({ error: 'language_plan_unavailable' }, { status: 503 })
 }

@@ -72,6 +72,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
   const [activeTab, setActiveTab] = useState<'plan' | 'language'>('plan')
   const [langPlan, setLangPlan] = useState<any>(null)
   const [langLoading, setLangLoading] = useState(false)
+  const [langTimedOut, setLangTimedOut] = useState(false)
   const [langWeek, setLangWeek] = useState(1)
   const [langCalendarWeek, setLangCalendarWeek] = useState<number | null>(null)
   const [langActiveDay, setLangActiveDay] = useState(getTodayName())
@@ -312,8 +313,9 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
     if (!child || !child.language_learning || child.language_learning === 'None' || langLoading) return
     const language = child.language_learning
     const calendarWeek = getWeekNumber()
-    const signal = AbortSignal.timeout(52_000)
+    const signal = AbortSignal.timeout(55_000)
 
+    setLangTimedOut(false)
     setLangLoading(true)
     try {
       const plans = () => supabase.from('language_plans')
@@ -379,6 +381,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
       setLangQuizAnswers(existing?.quiz_answers ?? {})
       setLangQuizSubmitted(!!existing?.quiz_answers)
     } catch (error) {
+      setLangTimedOut(signal.aborted)
       console.error('[Language] Could not load plan:', error instanceof Error ? error.name : 'DatabaseError')
     } finally {
       setLangLoading(false)
@@ -841,7 +844,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
             {langLoading && (
               <div style={{ textAlign: 'center' as const, padding: '60px 20px' }}>
                 <div style={{ width: 48, height: 48, border: `4px solid ${PRIMARY_BORDER}`, borderTopColor: '#6B8FD6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 20px' }} />
-                <p style={{ color: TEXT_MUTED, fontSize: 15 }}>Preparing Week {langWeek} {child?.language_learning} lessons...</p>
+                <p role="status" style={{ color: TEXT_MUTED, fontSize: 15 }}>Preparing Week {langWeek} {child?.language_learning} lessons...</p>
               </div>
             )}
 
@@ -1003,7 +1006,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
             {!langLoading && !langPlan && (
               <div style={{ textAlign: 'center' as const, padding: '60px 20px', color: TEXT_MUTED }}>
                 <div style={{ fontSize: 40, marginBottom: 16 }}>🗣️</div>
-                <p role="alert" style={{ fontSize: 16, fontWeight: 600 }}>We couldn’t load your language plan. Please try again.</p>
+                <p role="alert" style={{ fontSize: 16, fontWeight: 600 }}>{langTimedOut ? 'Your language plan took too long to load. Please try again.' : 'We couldn’t load your language plan. Please try again.'}</p>
                 <button onClick={loadLanguagePlan} style={{ marginTop: 12, padding: '10px 24px', borderRadius: 100, border: 'none', background: PRIMARY, color: 'white', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
                   Try again
                 </button>
