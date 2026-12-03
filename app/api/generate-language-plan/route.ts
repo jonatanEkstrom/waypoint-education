@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { requireAccess } from '@/app/lib/server/access'
 import { curriculumBand } from '@/app/lib/curriculum'
+import { englishPreschoolStarterWeek } from '@/app/lib/server/english-starter-week'
 import { swedishStarterWeek, swedishTeenStarterWeek } from '@/app/lib/server/swedish-starter-week'
 
 export const maxDuration = 60
@@ -24,6 +25,9 @@ export async function POST(request: NextRequest) {
   const { age_group, language_learning: language } = child
   if (typeof age_group !== 'string') return Response.json({ error: 'invalid_age_group' }, { status: 400 })
   const band = curriculumBand(age_group)
+  if (language === 'English' && language_week === 1 && band === '3-4') {
+    return Response.json(englishPreschoolStarterWeek)
+  }
   if (language === 'Swedish' && language_week === 1) {
     if (band === '7-9') return Response.json(swedishStarterWeek)
     if (band === '13+') return Response.json(swedishTeenStarterWeek)
