@@ -306,6 +306,15 @@ export default function LittleReadersPage() {
   const [children, setChildren] = useState<Child[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'error'>('idle')
+  const saveVersion = useRef(0)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  type SaveRow = {
+    user_id: string; child_id: string; known_words: string[]; language: LangKey;
+    current_level: 1|2|3; level2_progress: string[]; level3_progress: string[];
+    last_session: string; updated_at: string
+  }
+  const pendingSave = useRef<SaveRow | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const [isMobile, setIsMobile] = useState(false)
@@ -409,13 +418,8 @@ export default function LittleReadersPage() {
     setKnownWords(words)
     buildDeck(words)
 
-    // One-time migration: write legacy sight words into level3_progress
-    if (l3Raw.length === 0 && legacySightWords.size > 0) {
-      supabase.from('little_readers_progress').upsert(
-        { user_id: uid, child_id: childId, level3_progress: Array.from(legacySightWords) },
-        { onConflict: 'user_id,child_id' }
-      )
-    }
+    // The next normal save carries the legacy words forward. Opening the
+    // reader never writes, so a read cannot race with an actual practice save.
 
     // Current level
     const lvRaw = data?.current_level
@@ -462,16 +466,37 @@ export default function LittleReadersPage() {
     const l3 = overrides?.words ?? knownWords
     const lv = overrides?.level ?? selectedLevel
     const lang = overrides?.lang ?? selectedLang
-    await supabase.from('little_readers_progress').upsert({
+    const stamp = new Date().toISOString()
+    await queueSave({
       user_id: userId, child_id: child.id,
       known_words: Array.from(l1).map(l => `LETTER_${l}`),
       language: lang,
       current_level: lv,
       level2_progress: Array.from(l2),
       level3_progress: Array.from(l3),
-      last_session: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id,child_id' })
+      last_session: stamp,
+      updated_at: stamp,
+    })
+  }
+
+  function queueSave(row: SaveRow) {
+    const version = ++saveVersion.current
+    pendingSave.current = row
+    setSaveStatus('saving')
+    const work = saveQueue.current.then(async () => {
+      try {
+        const { error } = await supabase.from('little_readers_progress').upsert(row, { onConflict: 'user_id,child_id' })
+        if (error) throw error
+        if (version === saveVersion.current) {
+          pendingSave.current = null
+          setSaveStatus('idle')
+        }
+      } catch {
+        if (version === saveVersion.current) setSaveStatus('error')
+      }
+    })
+    saveQueue.current = work
+    return work
   }
 
   function speakCard(entry: AnimalEntry, lang: LangKey) {
@@ -610,6 +635,9 @@ export default function LittleReadersPage() {
   }
 
   async function selectChild(c: Child) {
+    // Keep a failed attempt visible until retry; don't discard local changes
+    // simply because someone tapped the child picker again.
+    if (pendingSave.current && saveStatus !== 'idle') return
     setChild(c)
     setLetterIndex(0)
     setCvcIndex(0)
@@ -782,10 +810,18 @@ export default function LittleReadersPage() {
         </div>
       )}
 
+      {child && saveStatus !== 'idle' && <div style={{ maxWidth: 520, margin: '12px auto', padding: '8px 16px' }}>
+            {saveStatus === 'saving' ? <p role="status">Saving reading progress…</p> : <>
+              <p role="alert">Your latest changes could not be saved. They are still here. Try again before leaving.</p>
+              <button className="underline" onClick={() => { if (pendingSave.current) void queueSave(pendingSave.current) }}>Retry saving</button>
+            </>}
+          </div>}
+
       {/* ── Active level content ── */}
       {child && !showLevelSelector && (
         <>
           {/* Welcome back banner */}
+
           {welcomeBack && !welcomeDismissed && (
             <div style={{ background: `linear-gradient(135deg, ${PRIMARY_BG}, ${GREEN_BG})`, borderBottom: `1px solid ${PRIMARY_BORDER}`, padding: '10px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', animation: 'slideDown 0.3s ease' }}>
               <span style={{ fontSize: 14, fontWeight: 600, color: TEXT }}>

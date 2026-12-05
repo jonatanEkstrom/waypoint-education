@@ -32,6 +32,15 @@ const subjectColors: any = {
   'Life Skills': { text: PRIMARY_DARK, bg: PRIMARY_BG, border: PRIMARY_BORDER },
 }
 
+// The print window receives HTML, while these values are content, never markup.
+function printText(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const entities: Readonly<Record<string, string>> = {
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }
+  return value.replace(/[&<>"']/g, character => entities[character])
+}
+
 export default function WorksheetsPage() {
   const [child, setChild] = useState<any>(null)
   const [subject, setSubject] = useState('')
@@ -61,9 +70,17 @@ export default function WorksheetsPage() {
   const [shortChecked, setShortChecked] = useState(false)
 
   useEffect(() => {
-    const stored = localStorage.getItem('activeChild')
-    if (!stored) { router.push('/onboarding'); return }
-    setChild(JSON.parse(stored))
+    try {
+      const saved = JSON.parse(localStorage.getItem('activeChild') ?? 'null')
+      if (typeof saved?.id !== 'string' || !saved.id) {
+        router.replace('/dashboard/children')
+        return
+      }
+      setChild(saved)
+    } catch {
+      router.replace('/dashboard/children')
+      return
+    }
     const params = new URLSearchParams(window.location.search)
     const selectedSubject = subjects.find(item => CURRICULUM_SUBJECTS[item] === params.get('subject'))
     if (selectedSubject) {
@@ -81,7 +98,7 @@ export default function WorksheetsPage() {
       router.push('/worksheets/colour-by-number')
       return
     }
-    if (!subject || loading || shortChecking) return
+    if (!child?.id || !subject || loading || shortChecking) return
     setError('')
     setLoading(true)
     setWorksheet(null)
@@ -192,7 +209,7 @@ export default function WorksheetsPage() {
     : 0
 
   function printBlank() {
-    const content = `<!DOCTYPE html><html><head><title>${worksheet.title}</title><style>
+    const content = `<!DOCTYPE html><html><head><title>${printText(worksheet.title)}</title><style>
       body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 32px; color: #2D2D2D; }
       h1 { font-size: 26px; margin-bottom: 8px; }
       h2 { font-size: 17px; margin: 28px 0 10px 0; border-bottom: 2px solid #E8E2D9; padding-bottom: 6px; }
@@ -208,33 +225,33 @@ export default function WorksheetsPage() {
       @media print { body { padding: 16px; } }
     </style></head><body>
       <div class="header">
-        <h1>${worksheet.title}</h1>
-        <p>${worksheet.subtitle}</p>
+        <h1>${printText(worksheet.title)}</h1>
+        <p>${printText(worksheet.subtitle)}</p>
         <div class="info">
-          <span>👤 Name: ${child?.name}</span>
+          <span>👤 Name: ${printText(child?.name)}</span>
           <span>📅 Date: _______________</span>
           <span>⭐ Score: _____ / ${maxScore}</span>
         </div>
       </div>
       <h2>🔗 Match the pairs</h2>
-      <p style="font-size:13px;color:#9E9188">${worksheet.matching.instruction}</p>
-      ${worksheet.matching.pairs.map((p: any) => `<div class="pair-row"><div class="pair-item">${p.left}</div><div class="pair-item">${p.right}</div></div>`).join('')}
+      <p style="font-size:13px;color:#9E9188">${printText(worksheet.matching.instruction)}</p>
+      ${worksheet.matching.pairs.map((p: any) => `<div class="pair-row"><div class="pair-item">${printText(p.left)}</div><div class="pair-item">${printText(p.right)}</div></div>`).join('')}
       <h2>✏️ Fill in the blank</h2>
-      <p style="font-size:13px;color:#9E9188">${worksheet.fillblank.instruction}</p>
-      ${worksheet.fillblank.sentences.map((s: any, i: number) => `<p style="margin-bottom:12px">${i+1}. ${s.before} <span class="blank-line"></span> ${s.after}</p>`).join('')}
+      <p style="font-size:13px;color:#9E9188">${printText(worksheet.fillblank.instruction)}</p>
+      ${worksheet.fillblank.sentences.map((s: any, i: number) => `<p style="margin-bottom:12px">${i+1}. ${printText(s.before)} <span class="blank-line"></span> ${printText(s.after)}</p>`).join('')}
       <h2>🤔 True or False?</h2>
-      <p style="font-size:13px;color:#9E9188">${worksheet.truefalse.instruction}</p>
-      ${worksheet.truefalse.statements.map((s: any, i: number) => `<div class="tf-item"><p style="margin:0 0 4px 0">${i+1}. ${s.text}</p><div class="tf-boxes"><div class="tf-box">TRUE</div><div class="tf-box">FALSE</div></div></div>`).join('')}
+      <p style="font-size:13px;color:#9E9188">${printText(worksheet.truefalse.instruction)}</p>
+      ${worksheet.truefalse.statements.map((s: any, i: number) => `<div class="tf-item"><p style="margin:0 0 4px 0">${i+1}. ${printText(s.text)}</p><div class="tf-boxes"><div class="tf-box">TRUE</div><div class="tf-box">FALSE</div></div></div>`).join('')}
       <h2>💬 Short answer</h2>
-      <p style="font-size:13px;color:#9E9188">${worksheet.shortanswer.instruction}</p>
-      ${worksheet.shortanswer.questions.map((q: string, i: number) => `<div style="margin-bottom:20px"><p style="margin:0 0 6px 0">${i+1}. ${q}</p><div class="answer-line"></div><div class="answer-line"></div></div>`).join('')}
+      <p style="font-size:13px;color:#9E9188">${printText(worksheet.shortanswer.instruction)}</p>
+      ${worksheet.shortanswer.questions.map((q: string, i: number) => `<div style="margin-bottom:20px"><p style="margin:0 0 6px 0">${i+1}. ${printText(q)}</p><div class="answer-line"></div><div class="answer-line"></div></div>`).join('')}
     </body></html>`
     const win = window.open('', '_blank')
     if (win) { win.document.write(content); win.document.close(); win.print() }
   }
 
   function printFilled() {
-    const content = `<!DOCTYPE html><html><head><title>${worksheet.title} – Results</title><style>
+    const content = `<!DOCTYPE html><html><head><title>${printText(worksheet.title)} – Results</title><style>
       body { font-family: Georgia, serif; max-width: 800px; margin: 0 auto; padding: 32px; color: #2D2D2D; }
       h1 { font-size: 26px; margin-bottom: 8px; }
       h2 { font-size: 17px; margin: 28px 0 10px 0; border-bottom: 2px solid #E8E2D9; padding-bottom: 6px; }
@@ -247,33 +264,33 @@ export default function WorksheetsPage() {
       @media print { body { padding: 16px; } }
     </style></head><body>
       <div class="header">
-        <h1>${worksheet.title} – Results</h1>
-        <p>${worksheet.subtitle}</p>
+        <h1>${printText(worksheet.title)} – Results</h1>
+        <p>${printText(worksheet.subtitle)}</p>
         <div class="info">
-          <span>👤 ${child?.name}</span>
+          <span>👤 ${printText(child?.name)}</span>
           <span>📅 ${new Date().toLocaleDateString()}</span>
           <span>⭐ Score: ${totalScore()} / ${maxScore}</span>
         </div>
       </div>
       <h2>🔗 Match the pairs</h2>
-      ${worksheet.matching.pairs.map((p: any) => `<div class="pair-row"><div class="pair-item">${p.left}</div><div class="pair-item">${p.right}</div></div>`).join('')}
+      ${worksheet.matching.pairs.map((p: any) => `<div class="pair-row"><div class="pair-item">${printText(p.left)}</div><div class="pair-item">${printText(p.right)}</div></div>`).join('')}
       <h2>✏️ Fill in the blank</h2>
       ${worksheet.fillblank.sentences.map((s: any, i: number) => {
         const ans = blankAnswers[i] || '___'
         const correct = ans.trim().toLowerCase() === s.answer.toLowerCase()
-        return `<p style="margin-bottom:10px">${i+1}. ${s.before} <span class="${correct ? 'correct' : 'wrong'}">${ans}</span> ${s.after} ${!correct ? `<span style="color:#6AAF8A;font-size:12px">(${s.answer})</span>` : ''}</p>`
+        return `<p style="margin-bottom:10px">${i+1}. ${printText(s.before)} <span class="${correct ? 'correct' : 'wrong'}">${printText(ans)}</span> ${printText(s.after)} ${!correct ? `<span style="color:#6AAF8A;font-size:12px">(${printText(s.answer)})</span>` : ''}</p>`
       }).join('')}
       <h2>🤔 True or False?</h2>
       ${worksheet.truefalse.statements.map((s: any, i: number) => {
         const ans = tfAnswers[i]
         const correct = ans === s.answer
-        return `<div style="margin-bottom:14px"><p style="margin:0 0 4px 0">${i+1}. ${s.text}</p><p class="${ans !== undefined && ans !== null ? (correct ? 'correct' : 'wrong') : ''}" style="margin:0;font-size:14px">${ans !== undefined && ans !== null ? (ans ? '👍 TRUE' : '👎 FALSE') : 'Not answered'} ${!correct && ans !== undefined && ans !== null ? `→ Correct: ${s.answer ? 'TRUE' : 'FALSE'}` : ''}</p></div>`
+        return `<div style="margin-bottom:14px"><p style="margin:0 0 4px 0">${i+1}. ${printText(s.text)}</p><p class="${ans !== undefined && ans !== null ? (correct ? 'correct' : 'wrong') : ''}" style="margin:0;font-size:14px">${ans !== undefined && ans !== null ? (ans ? '👍 TRUE' : '👎 FALSE') : 'Not answered'} ${!correct && ans !== undefined && ans !== null ? `→ Correct: ${s.answer ? 'TRUE' : 'FALSE'}` : ''}</p></div>`
       }).join('')}
       <h2>💬 Short answer</h2>
       ${worksheet.shortanswer.questions.map((q: string, i: number) => {
         const ans = shortAnswers[i] || 'Not answered'
         const fb = shortFeedback[i]
-        return `<div style="margin-bottom:16px"><p style="margin:0 0 4px 0;font-weight:bold">${i+1}. ${q}</p><p style="margin:0;font-style:italic">${ans}</p>${fb ? `<p style="margin:4px 0 0;font-size:13px;color:${fb.correct ? '#6AAF8A' : '#E07575'}">${fb.correct ? '✓ Correct' : '✗ Not quite'} — ${fb.explanation}</p>` : ''}</div>`
+        return `<div style="margin-bottom:16px"><p style="margin:0 0 4px 0;font-weight:bold">${i+1}. ${printText(q)}</p><p style="margin:0;font-style:italic">${printText(ans)}</p>${fb ? `<p style="margin:4px 0 0;font-size:13px;color:${fb.correct ? '#6AAF8A' : '#E07575'}">${fb.correct ? '✓ Correct' : '✗ Not quite'} — ${printText(fb.explanation)}</p>` : ''}</div>`
       }).join('')}
     </body></html>`
     const win = window.open('', '_blank')
