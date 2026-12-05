@@ -1,6 +1,6 @@
 'use client'
 import { deadlineSignal, requestJson } from '../lib/request-deadline'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
 
@@ -89,6 +89,8 @@ export default function PracticePage() {
   const [showHint,       setShowHint]       = useState(false)
   const [feedback,       setFeedback]       = useState<any>(null)
   const [requestError, setRequestError] = useState('')
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'unconfirmed'>('idle')
+  const feedbackAttempt = useRef(0)
   const [sessionCount,   setSessionCount]   = useState(0)
   const [hover,          setHover]          = useState<string | null>(null)
   const [isMobile,       setIsMobile]       = useState(false)
@@ -102,10 +104,8 @@ export default function PracticePage() {
   }, [])
 
   useEffect(() => {
-    const stored = localStorage.getItem('activeChild')
-    if (!stored) { router.push('/dashboard/children'); return }
     let c
-    try { c = JSON.parse(stored) } catch { router.replace('/dashboard/children'); return }
+    try { c = JSON.parse(localStorage.getItem('activeChild') ?? 'null') } catch { router.replace('/dashboard/children'); return }
     if (!c?.id || typeof c.age_group !== 'string') { router.replace('/dashboard/children'); return }
     setChild(c)
 
@@ -152,6 +152,7 @@ export default function PracticePage() {
   async function generateExercise() {
     if (!subject || !track || !child) return
     setRequestError('')
+    setSaveState('idle')
     setStep('generating')
     setExercise(null)
     setAnswer('')
@@ -211,7 +212,8 @@ export default function PracticePage() {
       if (data.feedback) {
         setFeedback(data.feedback)
         setStep('feedback')
-        saveSession(finalAnswer, data.feedback)
+        setSaveState('saving')
+        void saveSession(finalAnswer, data.feedback, ++feedbackAttempt.current)
       }
     } catch {
       setRequestError('Could not check your answer. Your answer is still here. Try again.')
@@ -219,22 +221,28 @@ export default function PracticePage() {
     }
   }
 
-  async function saveSession(userAnswer: string, fb: any) {
+  async function saveSession(userAnswer: string, fb: any, attempt: number) {
     try {
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user || !child) return
-      await supabase.from('practice_sessions').insert({
+      if (!user || !child) throw new Error('Session unavailable')
+      const { error } = await supabase.from('practice_sessions').insert({
         user_id: user.id,
         child_id: child.id,
         subject, track,
         exercise, answer: userAnswer,
         feedback: fb, score: fb.score ?? null,
       })
+      if (error) throw error
       setSessionCount(n => n + 1)
-    } catch { /* non-critical */ }
+      if (attempt === feedbackAttempt.current) setSaveState('idle')
+    } catch {
+      if (attempt === feedbackAttempt.current) setSaveState('unconfirmed')
+    }
   }
 
   function resetToSelect() {
+    feedbackAttempt.current += 1
+    setSaveState('idle')
     setRequestError('')
     setSubject(null); setExercise(null); setFeedback(null)
     setAnswer(''); setSelectedOption(null); setShowHint(false)
@@ -554,6 +562,11 @@ export default function PracticePage() {
                 </>
               )}
             </div>
+
+            {saveState === 'saving' && <p role="status">Saving this session…</p>}
+            {saveState === 'unconfirmed' && <p role="alert" style={{ background: '#FFFBEB', color: '#92400E', padding: '12px 16px', borderRadius: 12 }}>
+              We could not confirm that this session was saved. Your feedback is still shown below.
+            </p>}
 
             {/* Exercise recap */}
             <div style={{ background: BEIGE_BG, borderRadius: 12, padding: '10px 14px', marginBottom: 14, border: `1px solid ${BEIGE_BORDER}` }}>

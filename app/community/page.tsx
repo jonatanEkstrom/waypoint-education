@@ -22,23 +22,25 @@ export default function CommunityPage() {
   const [profiles, setProfiles] = useState<any[]>([])
   const [myProfile, setMyProfile] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [tab, setTab] = useState<'discover' | 'profile'>('discover')
   const [filterCity, setFilterCity] = useState('')
   const [filterCountry, setFilterCountry] = useState('')
   const [hover, setHover] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const [child, setChild] = useState<any>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [isMobile, setIsMobile] = useState(false)
   const [form, setForm] = useState({
     display_name: '',
     bio: '',
-    visible: true
+    city: '',
+    country: '',
+    visible: false
   })
   const router = useRouter()
 
   useEffect(() => {
-    const stored = localStorage.getItem('activeChild')
-    if (stored) setChild(JSON.parse(stored))
     loadData()
     const check = () => setIsMobile(window.innerWidth < 640)
     check()
@@ -48,66 +50,75 @@ export default function CommunityPage() {
 
   async function loadData() {
     setLoading(true)
+    setLoadError(false)
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { router.push('/auth'); return }
 
       // Load my profile
-      const { data: mine } = await supabase
+      const { data: mine, error: profileError } = await supabase
         .from('public_profiles')
         .select('*')
         .eq('user_id', user.id)
-        .single()
+        .maybeSingle()
+      if (profileError) throw profileError
 
       if (mine) {
         setMyProfile(mine)
-        setForm({ display_name: mine.display_name, bio: mine.bio || '', visible: mine.visible })
+        setForm({ display_name: mine.display_name, bio: mine.bio || '', city: mine.city || '', country: mine.country || '', visible: mine.visible === true })
       }
 
       // Load all visible profiles
-      const { data: all } = await supabase
+      const { data: all, error: discoveryError } = await supabase
         .from('public_profiles')
-        .select('*')
+        .select('id, display_name, city, country, children_ages, interests, bio')
         .eq('visible', true)
         .order('created_at', { ascending: false })
 
+      if (discoveryError) throw discoveryError
       setProfiles(all || [])
-    } catch (e) {
-      console.error(e)
+    } catch {
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
   }
 
   async function saveProfile() {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user || !child) return
-
-    const profileData = {
-      user_id: user.id,
-      display_name: form.display_name || child.name,
-      city: child.city,
-      country: child.country,
-      children_ages: [child.age_group],
-      interests: child.subjects || [],
-      bio: form.bio,
-      visible: form.visible
+    if (loading || loadError || saving) return
+    const displayName = form.display_name.trim()
+    setSaveError('')
+    setSaved(false)
+    if (!displayName) {
+      setSaveError('Choose a family nickname before saving.')
+      return
     }
-
-    const { error } = await supabase
-      .from('public_profiles')
-      .upsert(profileData, { onConflict: 'user_id' })
-
-    if (!error) {
+    setSaving(true)
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser()
+      if (authError || !user) throw new Error('Session unavailable')
+      const profileData = {
+        user_id: user.id,
+        display_name: displayName,
+        city: form.city.trim(),
+        country: form.country.trim(),
+        bio: form.bio.trim(),
+        visible: form.visible === true,
+      }
+      const { error } = await supabase.from('public_profiles').upsert(profileData, { onConflict: 'user_id' })
+      if (error) throw error
       setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
-      loadData()
+      await loadData()
+    } catch {
+      setSaveError('Could not confirm that your profile was saved. Your choices are still here.')
+    } finally {
+      setSaving(false)
     }
   }
 
   const filtered = profiles.filter(p => {
-    if (filterCity && !p.city.toLowerCase().includes(filterCity.toLowerCase())) return false
-    if (filterCountry && !p.country.toLowerCase().includes(filterCountry.toLowerCase())) return false
+    if (filterCity && !(p.city ?? '').toLowerCase().includes(filterCity.toLowerCase())) return false
+    if (filterCountry && !(p.country ?? '').toLowerCase().includes(filterCountry.toLowerCase())) return false
     return true
   })
 
@@ -148,6 +159,8 @@ export default function CommunityPage() {
     <span style={{ fontSize: 14, color: '#92400E' }}> — The full community with live location-based family discovery and chat is coming soon. You're among the first! 🌍</span>
   </div>
 </div>
+
+        {loadError && <div role="alert">Could not load community profiles. <button type="button" onClick={loadData}>Try again</button></div>}
 
         {/* Discover tab */}
         {tab === 'discover' && (
@@ -192,11 +205,11 @@ export default function CommunityPage() {
                   <div key={profile.id} style={{ background: BEIGE_CARD, borderRadius: 20, padding: 24, border: `2px solid ${BEIGE_BORDER}`, boxShadow: '0 1px 6px rgba(0,0,0,0.04)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
                       <div style={{ width: 48, height: 48, borderRadius: '50%', background: AVATAR_COLORS[i % AVATAR_COLORS.length], display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontWeight: 700, fontSize: 18, flexShrink: 0 }}>
-                        {profile.display_name[0].toUpperCase()}
+                        {profile.display_name?.[0]?.toUpperCase() || '?'}
                       </div>
                       <div>
                         <div style={{ fontFamily: 'Georgia,serif', fontSize: 17, fontWeight: 700, color: TEXT }}>{profile.display_name}</div>
-                        <div style={{ fontSize: 13, color: TEXT_MUTED }}>📍 {profile.city}, {profile.country}</div>
+                        {(profile.city || profile.country) && <div style={{ fontSize: 13, color: TEXT_MUTED }}>📍 {[profile.city, profile.country].filter(Boolean).join(', ')}</div>}
                       </div>
                     </div>
 
@@ -223,39 +236,34 @@ export default function CommunityPage() {
         {tab === 'profile' && (
           <div style={{ background: BEIGE_CARD, borderRadius: 20, padding: 24, border: `2px solid ${BEIGE_BORDER}`, boxShadow: '0 1px 6px rgba(0,0,0,0.04)' }}>
             <h2 style={{ fontFamily: 'Georgia,serif', fontSize: 19, color: TEXT, marginBottom: 8 }}>Your community profile</h2>
-            <p style={{ color: TEXT_MUTED, fontSize: 14, marginBottom: 24 }}>Other families can find you based on your location.</p>
+            <p style={{ color: TEXT_MUTED, fontSize: 14, marginBottom: 24 }}>This is separate from your child’s learning profile. Other families can only see it when you choose to share it.</p>
 
-            {!child ? (
-              <div style={{ textAlign: 'center', padding: 40, color: TEXT_MUTED }}>
-                <p>Please set up a child profile first.</p>
-                <button onClick={() => router.push('/dashboard/children')}
-                  style={{ marginTop: 16, padding: '12px 24px', borderRadius: 100, border: 'none', background: PRIMARY, color: 'white', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                  Go to children →
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 16 }}>
-                <div style={{ background: BEIGE, borderRadius: 12, padding: 16, border: `1px solid ${BEIGE_BORDER}` }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: TEXT_MUTED, textTransform: 'uppercase' as const, letterSpacing: '0.05em', marginBottom: 8 }}>Location (from your child profile)</div>
-                  <div style={{ fontSize: 15, color: TEXT, fontWeight: 600 }}>📍 {child.city}, {child.country}</div>
-                  <div style={{ fontSize: 12, color: TEXT_MUTED, marginTop: 4 }}>Update this by changing your child's location</div>
-                </div>
-
+            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 16 }}>
                 <div>
-                  <label style={{ fontSize: 12, fontWeight: 700, color: TEXT_MUTED, textTransform: 'uppercase' as const, letterSpacing: '0.05em', display: 'block', marginBottom: 6 }}>Display name</label>
-                  <input value={form.display_name} onChange={e => setForm(p => ({ ...p, display_name: e.target.value }))}
-                    placeholder={child.name + "'s family"}
+                  <label style={{ fontSize: 12, fontWeight: 700, color: TEXT_MUTED, textTransform: 'uppercase' as const, letterSpacing: '0.05em', display: 'block', marginBottom: 6 }}>Family nickname</label>
+                  <input aria-label="Family nickname" maxLength={60} value={form.display_name} onChange={e => setForm(p => ({ ...p, display_name: e.target.value }))}
+                    placeholder="e.g. The Map Readers"
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: `2px solid ${BEIGE_BORDER}`, background: BEIGE, fontSize: 14, fontFamily: 'inherit', outline: 'none', color: TEXT, boxSizing: 'border-box' as const }} />
                 </div>
 
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, color: TEXT_MUTED, textTransform: 'uppercase' as const, letterSpacing: '0.05em', display: 'block', marginBottom: 6 }}>Bio (optional)</label>
-                  <textarea value={form.bio} onChange={e => setForm(p => ({ ...p, bio: e.target.value }))}
-                    placeholder="Tell other families a little about yourselves..."
+                  <textarea aria-label="Bio (optional)" maxLength={600} value={form.bio} onChange={e => setForm(p => ({ ...p, bio: e.target.value }))}
+                    placeholder="Leave out children’s names, addresses and contact details."
                     rows={3}
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: `2px solid ${BEIGE_BORDER}`, background: BEIGE, fontSize: 14, fontFamily: 'inherit', outline: 'none', color: TEXT, boxSizing: 'border-box' as const, resize: 'vertical' as const }} />
                 </div>
 
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 12 }}>
+                  <label>City (optional)
+                    <input maxLength={100} value={form.city} onChange={e => setForm(p => ({ ...p, city: e.target.value }))}
+                      style={{ width: '100%', padding: 10, borderRadius: 10, border: `2px solid ${BEIGE_BORDER}`, boxSizing: 'border-box' }} />
+                  </label>
+                  <label>Country (optional)
+                    <input maxLength={100} value={form.country} onChange={e => setForm(p => ({ ...p, country: e.target.value }))}
+                      style={{ width: '100%', padding: 10, borderRadius: 10, border: `2px solid ${BEIGE_BORDER}`, boxSizing: 'border-box' }} />
+                  </label>
+                </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 12, border: `2px solid ${BEIGE_BORDER}`, background: BEIGE }}>
                   <input type="checkbox" checked={form.visible} onChange={e => setForm(p => ({ ...p, visible: e.target.checked }))}
                     style={{ width: 18, height: 18, cursor: 'pointer' }} id="visible" />
@@ -264,13 +272,13 @@ export default function CommunityPage() {
                   </label>
                 </div>
 
-                <button onClick={saveProfile}
+                {saveError && <p role="alert">{saveError}</p>}
+                <button onClick={saveProfile} disabled={loading || loadError || saving}
                   onMouseEnter={() => setHover('save')} onMouseLeave={() => setHover(null)}
                   style={btn('save', { width: '100%', padding: '14px', borderRadius: 14, border: 'none', background: saved ? GREEN : PRIMARY, color: 'white', fontSize: 15, fontWeight: 700, fontFamily: 'inherit' }, { background: saved ? GREEN_DARK : PRIMARY_DARK })}>
-                  {saved ? '✓ Saved!' : 'Save profile'}
+                  {saving ? 'Saving…' : saved ? '✓ Saved!' : 'Save profile'}
                 </button>
-              </div>
-            )}
+            </div>
           </div>
         )}
       </div>

@@ -21,6 +21,18 @@ interface Child {
   focus_time?: string
 }
 
+function clearActiveChildCache() {
+  for (const key of ['activeChild', 'cachedPlan', 'cachedPlanChild', 'cachedLessons', 'cachedLangPlan', 'cachedLangPlanKey']) {
+    localStorage.removeItem(key)
+  }
+}
+
+function childFromRow(c: Omit<Child, 'age'>): Child {
+  return { ...c, age: c.age_group, country: c.country || '', subjects: c.subjects || [], notes: c.notes || '',
+    color_index: c.color_index || 0, language_learning: c.language_learning || 'None',
+    reading_level: c.reading_level || '', focus_time: c.focus_time || '' }
+}
+
 const PRIMARY = '#9B8EC4'
 const PRIMARY_DARK = '#7B6BAA'
 const PRIMARY_BG = '#F0EBF9'
@@ -131,6 +143,10 @@ export default function ChildrenPage() {
   const [adding, setAdding] = useState(false)
   const [wizardStep, setWizardStep] = useState(1)
   const [saving, setSaving] = useState(false)
+  const [addError, setAddError] = useState('')
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState('')
   const [limitError, setLimitError] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
   const [editError, setEditError] = useState('')
@@ -163,72 +179,60 @@ export default function ChildrenPage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/auth'); return }
     setAccountId(user.id)
-    const active = localStorage.getItem('activeChild')
-    if (active) {
-      try {
-        const previousId = JSON.parse(active).user_id
-        if (previousId && previousId !== user.id) localStorage.clear()
-      } catch {
-        localStorage.clear()
+    try {
+      const active = localStorage.getItem('activeChild')
+      if (active) {
+        try {
+          const previousId = JSON.parse(active)?.user_id
+          if (!previousId) clearActiveChildCache()
+          else if (previousId !== user.id) localStorage.clear()
+        } catch { clearActiveChildCache() }
       }
-    }
+    } catch { /* Account data still loads when browser storage is blocked. */ }
     const [{ data }, { data: billing }] = await Promise.all([
       supabase.from('children').select('*').eq('user_id', user.id),
       supabase.from('profiles').select('children_count').eq('id', user.id).maybeSingle(),
     ])
     setChildrenLimit(Math.max(4, billing?.children_count ?? 0))
     if (data) {
-      const mapped = data.map((c: any) => ({
-        id: c.id, name: c.name, age: c.age_group, age_group: c.age_group,
-        city: c.city, country: c.country || '', curriculum: c.curriculum,
-        learn_style: c.learn_style, subjects: c.subjects || [], notes: c.notes || '',
-        color_index: c.color_index || 0, language_learning: c.language_learning || 'None',
-        reading_level: c.reading_level || '', focus_time: c.focus_time || '',
-      }))
+      const mapped = data.map(childFromRow)
       setChildren(mapped)
       if (openRequested) {
         const editId = new URLSearchParams(window.location.search).get('edit')
         const child = mapped.find(c => c.id === editId)
         if (child) openEdit(child)
       }
-      const stored = localStorage.getItem('activeChild')
-      if (stored) {
-        try {
-          const active = JSON.parse(stored)
-          if (!mapped.find(c => c.id === active.id)) {
-            localStorage.removeItem('activeChild')
-            localStorage.removeItem('cachedPlan')
-            localStorage.removeItem('cachedPlanChild')
-            localStorage.removeItem('cachedLessons')
-            localStorage.removeItem('cachedLangPlan')
-            localStorage.removeItem('cachedLangPlanKey')
-          }
-        } catch { localStorage.removeItem('activeChild') }
-      }
+      try {
+        const stored = localStorage.getItem('activeChild')
+        if (stored && !mapped.some(c => c.id === JSON.parse(stored)?.id)) clearActiveChildCache()
+      } catch { /* Storage is optional; the canonical profiles are already loaded. */ }
     }
   }
 
   async function saveChild() {
-    if (!form.name || !form.city) return
+    if (saving || !form.name.trim() || !form.city.trim()) return
     if (children.length >= childrenLimit) { setLimitError(true); setAdding(false); return }
     setSaving(true)
+    setAddError('')
     try {
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
+      if (!user) throw new Error('Session unavailable')
       const colorIndex = children.length % AVATAR_COLORS.length
-      const { data } = await supabase.from('children').insert({
-        name: form.name, age_group: form.age_group, city: form.city, country: form.country,
+      const { data, error } = await supabase.from('children').insert({
+        name: form.name.trim(), age_group: form.age_group, city: form.city.trim(), country: form.country.trim(),
         curriculum: 'Eclectic', learn_style: form.learn_style, subjects: form.subjects,
         notes: '', language_learning: form.language_learning,
         reading_level: form.reading_level, focus_time: form.focus_time,
         color_index: colorIndex, user_id: user.id,
-      }).select()
-      if (data) {
-        await loadChildren()
-        setAdding(false)
-        setWizardStep(1)
-        setForm({ name: '', age_group: '', reading_level: '', focus_time: '', learn_style: '', subjects: [], city: '', country: '', language_learning: 'None' })
-      }
+      }).select().single()
+      if (error || !data) throw error || new Error('Child not saved')
+      const saved = childFromRow(data)
+      setChildren(prev => prev.some(child => child.id === saved.id) ? prev : [...prev, saved])
+      setAdding(false)
+      setWizardStep(1)
+      setForm({ name: '', age_group: '', reading_level: '', focus_time: '', learn_style: '', subjects: [], city: '', country: '', language_learning: 'None' })
+    } catch {
+      setAddError('Could not save the profile. Your details are still here. Check your connection and try again.')
     } finally {
       setSaving(false)
     }
@@ -284,9 +288,24 @@ export default function ChildrenPage() {
   }
 
   async function removeChild(id: string) {
-    await supabase.from('children').delete().eq('id', id)
-    setSelected(null)
-    loadChildren()
+    if (!accountId || removing || confirmRemove !== id) return
+    setRemoving(true)
+    setRemoveError('')
+    try {
+      const { data, error } = await supabase.from('children').delete().eq('id', id).eq('user_id', accountId).select('id').maybeSingle()
+      if (error || !data) throw error || new Error('Profile not removed')
+      setChildren(prev => prev.filter(child => child.id !== id))
+      setSelected(null)
+      setConfirmRemove(null)
+      try {
+        const active = JSON.parse(localStorage.getItem('activeChild') ?? 'null')
+        if (active?.id === id && active.user_id === accountId) clearActiveChildCache()
+      } catch { /* The profile was removed server-side. */ }
+    } catch {
+      setRemoveError('Could not remove the profile. Please try again.')
+    } finally {
+      setRemoving(false)
+    }
   }
 
   function rememberLessonChild(child: Child) {
@@ -316,7 +335,7 @@ export default function ChildrenPage() {
 
   function openAdding() {
     if (children.length >= childrenLimit) { setLimitError(true); return }
-    setLimitError(false); setAdding(true); setSelected(null); setWizardStep(1)
+    setLimitError(false); setAddError(''); setAdding(true); setSelected(null); setWizardStep(1)
     setForm({ name: '', age_group: '', reading_level: '', focus_time: '', learn_style: '', subjects: [], city: '', country: '', language_learning: 'None' })
   }
 
@@ -621,12 +640,19 @@ export default function ChildrenPage() {
                           style={btn('edit', { flex: 1, padding: '12px', borderRadius: 14, border: `2px solid ${BEIGE_BORDER}`, background: BEIGE_CARD, color: TEXT_MUTED, fontSize: 14, fontWeight: 700, fontFamily: 'inherit' }, { borderColor: PRIMARY, color: PRIMARY, background: PRIMARY_BG })}>
                           ✏️ Edit
                         </button>
-                        <button onClick={() => removeChild(selected.id)}
+                        <button onClick={() => { setRemoveError(''); setConfirmRemove(selected.id) }}
                           onMouseEnter={() => setHover('remove')} onMouseLeave={() => setHover(null)}
                           style={btn('remove', { flex: 1, padding: '12px', borderRadius: 14, border: `2px solid #F4A7A7`, background: BEIGE_CARD, color: '#E07575', fontSize: 14, fontWeight: 700, fontFamily: 'inherit' }, { background: '#FFF1F2' })}>
                           Remove {selected.name}
                         </button>
                       </div>
+                      {confirmRemove === selected.id && <div style={{ background: '#FFF1F2', padding: 12, marginTop: 8, borderRadius: 12 }}>
+                        <p>Remove this learner profile? Their progress may no longer be accessible.</p>
+                        {removeError && <p role="alert">{removeError}</p>}
+                        <button type="button" disabled={removing} onClick={() => setConfirmRemove(null)}>Keep profile</button>
+                        {' · '}
+                        <button type="button" disabled={removing} onClick={() => void removeChild(selected.id)}>{removing ? 'Removing…' : 'Confirm removal'}</button>
+                      </div>}
                     </>
                   )}
                 </div>
@@ -769,6 +795,7 @@ export default function ChildrenPage() {
                   </div>
                 )}
 
+                {addError && <p role="alert">{addError}</p>}
                 {/* Navigation */}
                 <div style={{ display: 'flex', gap: 10, marginTop: 32 }}>
                   <button
