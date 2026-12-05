@@ -1,0 +1,40 @@
+.launch {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border: 1px solid #d5c9ee;
+  border-radius: 16px;
+  background: #faf7ff;
+  color: #29213d;
+  max-width: 720px;
+}
+.launch button, .content button, .content select, .content input {
+  font: inherit;
+  min-height: 44px;
+  border: 1px solid #9b8ab5;
+  border-radius: 11px;
+  background: white;
+  color: #31234c;
+  padding: 9px 12px;
+}
+.launch button, .content button { font-weight: 700; cursor: pointer; }
+.launch button:focus-visible, .content :is(button,input,select):focus-visible { outline: 3px solid #573b92; outline-offset: 2px; }
+.content button:disabled { opacity: .55; cursor: default; }
+.launch button[aria-expanded="true"], .content button[aria-pressed="true"], .content .primary { background: #503684; color: white; border-color: #503684; }
+.content { margin-top: 10px; }
+.content p { margin: 0 0 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.content .note { color: #554b63; font-size: .9rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
+.game { padding: 14px; margin-top: 12px; background: white; border: 1px solid #ded6ea; border-radius: 12px; }
+.game h3, .game h4 { margin: 0 0 8px; font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
+.game h4 { margin-top: 16px; }
+.fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.fields > * { flex: 1 1 90px; min-width: 0; }
+.field { display: grid; gap: 4px; align-content: start; max-width: 26rem; font-weight: 600; }
+.field :is(input,select) { min-width: 0; width: 100%; }
+.form { display: grid; gap: 10px; align-items: start; margin-bottom: 10px; }
+.form button { justify-self: start; }
+.coin { min-width: 52px; background: #fff4ce !important; border-radius: 50% !important; border-color: #9a7043 !important; }
+.coin small { display: block; font-size: .65rem; }
+.game progress { width: 100%; max-width: 26rem; accent-color: #503684; }
+.feedback:empty { margin: 0; }
+.feedback { font-weight: 700; }

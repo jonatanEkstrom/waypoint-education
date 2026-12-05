@@ -3,10 +3,14 @@ import { useState, useEffect, useRef } from 'react'
 import QuickCheck from './lesson-quick-check'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
+import moneyStyles from './money-practice.module.css'
 import { supabase } from '../lib/supabase'
 import { deadlineSignal } from '../lib/request-deadline'
 
 import { curriculumBand, CURRICULUM_SUBJECTS } from '../lib/curriculum'
+
+const MoneyPractice = dynamic(() => import('./money-practice'), { ssr: false, loading: () => <p role="status">Opening money practice…</p> })
 
 const PRIMARY = '#9B8EC4'
 const PRIMARY_DARK = '#7B6BAA'
@@ -61,6 +65,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
   selectedChild: LessonChild | null
 }) {
   const child = selectedChild
+  const [showMoney, setShowMoney] = useState(false)
   const [resumeSubject, setResumeSubject] = useState<string | null>(null)
   const [selectedSubjectSlug, setSelectedSubjectSlug] = useState<string | null>(null)
   const [lesson, setLesson] = useState<any>(null)
@@ -677,6 +682,16 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
                   )
                 })}
               </div>
+            )}
+            {availableSubjects.has('mathematics') && (!selectedSubjectSlug || selectedSubjectSlug === 'mathematics') && (
+              <section className={moneyStyles.launch} aria-label="Mathematics: Money">
+                <button type="button" aria-expanded={showMoney} aria-controls="money-practice-panel" onClick={() => setShowMoney(open => !open)}>
+                  {showMoney ? 'Close money practice' : 'Mathematics · Money'}
+                </button>
+                <div id="money-practice-panel" hidden={!showMoney}>
+                  {showMoney && <MoneyPractice band={band} country={child.country} storageKey={`waypoint:money:v1:${accountId}:${child.id}`} />}
+                </div>
+              </section>
             )}
             {interests.length > 0 && (
               <p style={{ color: TEXT_MUTED, fontSize: 13 }}>Saved interests without dedicated lessons: {interests.join(', ')}.</p>
