@@ -1,25 +1,25 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyRound, readSavings, savingsProgress, wholeAmount } from './money-model'
+import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyMission, moneyRound, readSavings, savingExample, savingsBlocks, savingsProgress, wholeAmount } from './money-model'
 import type { Currency, Savings } from './money-model'
 import styles from './money-practice.module.css'
 
-type Mode = 'pay' | 'change' | 'save'
+type Mode = 'mission' | 'pay' | 'change' | 'save'
 const modes: { id: Mode; name: string }[] = [
-  { id: 'pay', name: 'Pay with coins' }, { id: 'change', name: 'Find the change' }, { id: 'save', name: 'My savings goal' },
+  { id: 'mission', name: 'Money mission' }, { id: 'pay', name: 'Pay with coins' }, { id: 'change', name: 'Find the change' }, { id: 'save', name: 'My savings goal' },
 ]
 
 export default function MoneyPractice({ band, country, storageKey }: { band: string; country: string | null; storageKey: string }) {
-  const [mode, setMode] = useState<Mode>('pay')
+  const [mode, setMode] = useState<Mode>('mission')
   const [currency, setCurrency] = useState<Currency>(() => defaultCurrency(country))
   const [goal, setGoal] = useState<Savings | null>(() => {
     try { return readSavings(window.localStorage.getItem(storageKey)) } catch { return null }
   })
   const level = moneyLevel(band)
   return <div className={styles.content}>
-    <p>Practise paying, checking your change and saving for something you want.</p>
+    <p>Play shop, make choices and save for something you want.</p>
     {level === 'starter' && <p className={styles.note}>Grown-up: read the question together. Try using real coins or pretend counters.</p>}
     <div role="group" aria-label="Money activities" className={styles.actions}>
       {modes.map(({ id, name }) => <button type="button" key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>{name}</button>)}
@@ -31,9 +31,58 @@ export default function MoneyPractice({ band, country, storageKey }: { band: str
       </select>
     </label>}
     {mode === 'save'
-      ? <SavingsGame currency={currency} goal={goal} onGoal={setGoal} storageKey={storageKey} />
+      ? <SavingsGame currency={currency} level={level} goal={goal} onGoal={setGoal} storageKey={storageKey} />
+      : mode === 'mission' ? <MoneyMission key={`${band}:${currency}`} band={band} currency={currency} onSave={() => setMode('save')} />
       : <ShopGame key={`${mode}:${currency}`} mode={mode} level={level} currency={currency} />}
   </div>
+}
+
+function MoneyMission({ band, currency, onSave }: { band: string; currency: Currency; onSave: () => void }) {
+  const mission = moneyMission(band)
+  const [index, setIndex] = useState(0)
+  const [correct, setCorrect] = useState(false)
+  const [hint, setHint] = useState(false)
+  const [attempt, setAttempt] = useState(false)
+  const step = mission.steps[index]
+  const stepTitle = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (index > 0) stepTitle.current?.focus() }, [index])
+  function advance(next: number) {
+    setIndex(next); setCorrect(false); setHint(false); setAttempt(false)
+  }
+  return <section className={`${styles.game} ${styles.mission}`} aria-label="Money mission">
+    <p className={styles.kicker}>Money mission</p>
+    <h3>{mission.title}</h3>
+    <p>{mission.intro}</p>
+    {step ? <>
+      <p className={styles.kicker}>Step {index + 1} of {mission.steps.length}</p>
+      <h4 tabIndex={-1} ref={stepTitle}>{step.prompt}</h4>
+      <ul className={styles.priceCards}>
+        {step.cards.map(card => <li key={card.label}>
+          <span className={styles.illustration} aria-hidden="true">{card.icon}</span>
+          <span>{card.label}</span><strong>{card.price} {currency}</strong>
+        </li>)}
+      </ul>
+      <div className={styles.actions} role="group" aria-label="Choose your answer">
+        {step.choices.map((choice, i) => <button type="button" key={choice} disabled={correct}
+          onClick={() => { if (i === step.answer) setCorrect(true); else { setAttempt(true); setHint(true) } }}>{choice}</button>)}
+        {!correct && !hint && <button type="button" onClick={() => setHint(true)}>Show a hint</button>}
+      </div>
+      <div aria-live="polite" className={styles.explain}>
+        {correct ? <p><strong>You got it!</strong> {step.explanation}</p>
+          : hint && <p>{attempt && <strong>Try another way. </strong>}{step.hint}</p>}
+      </div>
+      {correct && <button type="button" className={styles.primary} onClick={() => advance(index + 1)}>
+        {index + 1 === mission.steps.length ? 'Finish mission' : 'Next step'}
+      </button>}
+    </> : <>
+      <h4 tabIndex={-1} ref={stepTitle}>Mission complete!</h4>
+      <p>Try choosing something to save for with a grown-up. Look at two prices and make a plan together.</p>
+      <div className={styles.actions}>
+        <button type="button" className={styles.primary} onClick={onSave}>Try a savings goal</button>
+        <button type="button" onClick={() => advance(0)}>Play again</button>
+      </div>
+    </>}
+  </section>
 }
 
 function ShopGame({ mode, level, currency }: { mode: 'pay' | 'change'; level: ReturnType<typeof moneyLevel>; currency: Currency }) {
@@ -97,7 +146,7 @@ function ShopGame({ mode, level, currency }: { mode: 'pay' | 'change'; level: Re
   </div>
 }
 
-function SavingsGame({ currency, goal, onGoal, storageKey }: { currency: Currency; goal: Savings | null; onGoal: (goal: Savings | null) => void; storageKey: string }) {
+function SavingsGame({ currency, level, goal, onGoal, storageKey }: { currency: Currency; level: ReturnType<typeof moneyLevel>; goal: Savings | null; onGoal: (goal: Savings | null) => void; storageKey: string }) {
   const [item, setItem] = useState('')
   const [target, setTarget] = useState('')
   const [starting, setStarting] = useState('')
@@ -139,10 +188,16 @@ function SavingsGame({ currency, goal, onGoal, storageKey }: { currency: Currenc
   }
 
   const progress = goal ? savingsProgress(goal) : null
+  const example = savingExample(currency)
+  const getStarted = level !== 'challenge'
   return <div className={styles.game}>
     <h3>Save for something you want</h3>
-    <p className={styles.note}>This is a practice tracker, not a real bank account. Your goal is saved on this browser for this learner.</p>
+    {getStarted && <p>Pick something you want. Ask a grown-up what it costs and agree on one way to save, like putting aside some pocket money or doing an extra job together.</p>}
+    <p className={styles.note}>Your goal stays in this browser. This is not a bank account.</p>
     {!goal || !progress ? <form onSubmit={start} className={styles.form}>
+      {getStarted && <button type="button" onClick={() => {
+        setItem('Superhero cape'); setTarget(String(example.price)); setStarting(String(example.earned)); setChosenCurrency(currency); setError('')
+      }}>Fill in a practice example</button>}
       <label className={styles.field}>What are you saving for?
         <input required maxLength={60} value={item} onChange={e => setItem(e.target.value)} placeholder="A superhero costume" />
       </label>
@@ -158,12 +213,17 @@ function SavingsGame({ currency, goal, onGoal, storageKey }: { currency: Currenc
       <button type="submit" className={styles.primary}>Create goal</button>
     </form> : <>
       <h4>{goal.name}</h4>
-      <progress aria-label="Savings progress" value={goal.saved} max={goal.target} />
-      <p role="status"><strong>{goal.saved} of {goal.target} {goal.currency}</strong> saved ({progress.percent}%). {progress.remaining > 0 ? `${progress.remaining} ${goal.currency} to go.` : 'You reached your goal!'}</p>
+      {getStarted
+        ? <div className={styles.blocks} aria-hidden="true">
+            {savingsBlocks(goal).map((fill, i) => <span key={i}><span style={{ width: `${fill}%` }} /></span>)}
+          </div>
+        : <progress aria-label="Savings progress" value={goal.saved} max={goal.target} />}
+      <p role="status"><strong>{goal.saved} of {goal.target} {goal.currency}</strong> saved{!getStarted && ` (${progress.percent}%)`}. {progress.remaining > 0 ? `${progress.remaining} ${goal.currency} to go.` : 'You reached your goal!'}</p>
       {progress.remaining > 0 && <form onSubmit={deposit} className={styles.form}>
         <label className={styles.field}>Amount to add ({goal.currency})
           <input required inputMode="numeric" maxLength={6} value={add} onChange={e => setAdd(e.target.value)} />
         </label>
+        {getStarted && <p className={styles.note}>Add only what you actually put aside. Watch the blocks fill as you get closer.</p>}
         <button type="submit" className={styles.primary}>Add to savings</button>
       </form>}
       {resetting ? <div className={styles.actions}>
