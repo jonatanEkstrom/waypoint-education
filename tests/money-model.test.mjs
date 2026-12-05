@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyRound, readSavings, savingsProgress, wholeAmount } from '../app/dashboard/money-model.ts'
+import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyMission, moneyRound, readSavings, savingsBlocks, savingsProgress, wholeAmount } from '../app/dashboard/money-model.ts'
 
 test('currency and difficulty match the selected learner', () => {
   assert.equal(defaultCurrency(' Sweden '), 'SEK')
@@ -46,4 +46,26 @@ test('validates whole amounts, stored goals and exact progress', () => {
   assert.equal(readSavings(JSON.stringify({ ...goal, target: 0 })), null)
   assert.deepEqual(savingsProgress(goal), { remaining: 71, percent: 29 })
   assert.deepEqual(savingsProgress({ ...goal, saved: 100 }), { remaining: 0, percent: 100 })
+})
+
+test('each curriculum age band has a different guided money mission', () => {
+  const bands = ['3-4', '5-6', '7-9', '10-12', '13+']
+  assert.equal(new Set(bands.map(band => moneyMission(band).title)).size, bands.length)
+  assert.equal(moneyMission('7-9').title, 'The superhero shop')
+  for (const band of bands) {
+    const { steps } = moneyMission(band)
+    assert.equal(steps.length, 3)
+    for (const step of steps) {
+      assert.ok(step.choices[step.answer])
+      assert.ok(step.hint && step.explanation)
+      assert.ok(step.cards.every(card => card.price > 0))
+    }
+  }
+})
+
+test('saving blocks fill without losing existing goals or rounding up the last block', () => {
+  const goal = { name: 'Horse', target: 2000, saved: 500, currency: 'EUR' }
+  assert.deepEqual(savingsBlocks(goal), [100, 100, 50, 0, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual(savingsBlocks({ ...goal, target: 3, saved: 2 }), [100, 100, 0])
+  assert.ok(savingsBlocks({ ...goal, saved: 2000 }).every(n => n === 100))
 })

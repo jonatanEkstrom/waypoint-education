@@ -38,3 +38,16 @@
 .game progress { width: 100%; max-width: 26rem; accent-color: #503684; }
 .feedback:empty { margin: 0; }
 .feedback { font-weight: 700; }
+.mission { background: #fffaf0; border-color: #e2cf9a; }
+.mission h3 { font-size: 1.4rem; }
+.mission h4 { margin-top: 4px; }
+.content .kicker { text-transform: uppercase; letter-spacing: .06em; font-size: .74rem; font-weight: 700; color: #694320; margin-bottom: 4px; }
+.priceCards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.priceCards li { display: grid; gap: 4px; justify-items: start; border: 1px solid #dccca7; border-radius: 12px; padding: 8px; background: #fff; overflow-wrap: anywhere; }
+.priceCards strong { background: #fae9b4; color: #4b3216; padding: 2px 6px; border-radius: 6px; }
+.illustration { font-size: 1.8rem; line-height: 1.2; }
+.explain:not(:empty) { background: #f0eafa; border-radius: 8px; padding: 8px; margin-bottom: 10px; }
+.explain p { margin: 0; }
+.blocks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 23rem; gap: 6px; margin: 10px 0; }
+.blocks > span { background: #f0ebf5; border: 1px solid #9b8ab5; border-radius: 6px; height: 22px; overflow: hidden; }
+.blocks > span > span { display: block; background: #6a4599; height: 100%; }
