@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyMission, moneyRound, readSavings, savingsBlocks, savingsProgress, wholeAmount } from '../app/dashboard/money-model.ts'
+import { changeOptions, currencies, currencyForCountry, defaultCurrency, moneyLevel, moneyMission, moneyRound, readSavings, savingsBlocks, savingsProgress, wholeAmount } from '../app/dashboard/money-model.ts'
 
 test('currency and difficulty match the selected learner', () => {
   assert.equal(defaultCurrency(' Sweden '), 'SEK')
@@ -81,4 +81,15 @@ test('Lao kip uses real banknote denominations and no coins', () => {
   assert.deepEqual(changeOptions(round.paid - round.price, 0, 1000), [8000, 10000, 7000])
   assert.ok(readSavings(JSON.stringify({ name: 'Book', currency:'LAK', target: 2_000_000, saved: 10_000 })))
   assert.equal(readSavings('{"name":"Book","currency":"SEK","target":2000000,"saved":10000}'), null)
+})
+
+test('local currency matches mainland China without confusing distinct places', () => {
+  for (const country of ['China', 'CN', 'CHN', 'Kina', 'Mainland China', 'People’s Republic of China', '中国'])
+    assert.equal(currencyForCountry(country), 'CNY')
+  for (const country of ['Hong Kong SAR, China', 'Macao', 'Taiwan', 'Unknown', null])
+    assert.equal(currencyForCountry(country), null)
+  assert.equal(currencyForCountry('Laos'), 'LAK')
+  assert.equal(currencyForCountry('US'), 'USD')
+  assert.deepEqual(currencies.CNY.notes, [1, 5, 10, 20, 50])
+  assert.equal(moneyRound('builder', 0, 'CNY').price, 12)
 })

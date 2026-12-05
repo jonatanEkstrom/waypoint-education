@@ -1,6 +1,7 @@
 export const currencies = {
   SEK: { coins: [1, 2, 5, 10], label: 'Swedish kronor' },
   THB: { coins: [1, 2, 5, 10], label: 'Thai baht' },
+  CNY: { coins: [1], notes: [1, 5, 10, 20, 50], label: 'Renminbi (yuan)' },
   LAK: { coins: [], notes: [1000, 2000, 5000, 10000, 20000], label: 'Lao kip' },
   EUR: { coins: [1, 2], label: 'Euros' },
   GBP: { coins: [1, 2], label: 'British pounds' },
@@ -10,14 +11,20 @@ export const currencies = {
 export type Currency = keyof typeof currencies
 export type Level = 'starter' | 'builder' | 'challenge'
 
-export function defaultCurrency(country: string | null): Currency {
-  const key = (country ?? '').trim().toLowerCase()
+export function currencyForCountry(country: string | null): Currency | null {
+  const key = (country ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  if (['china', 'cn', 'chn', 'kina', 'mainland china', 'people s republic of china', 'china mainland', '中国', '中国大陆', '中華人民共和國', '中华人民共和国'].includes(key)) return 'CNY'
+  if (['united states', 'united states of america', 'us', 'usa'].includes(key)) return 'USD'
   if (['sweden', 'sverige', 'se'].includes(key)) return 'SEK'
   if (['thailand', 'th'].includes(key)) return 'THB'
   if (['laos', 'la', 'lao pdr', 'lao people s democratic republic', 'lao peoples democratic republic'].includes(key.replace(/[’']/g, ' '))) return 'LAK'
   if (['united kingdom', 'great britain', 'uk', 'gb', 'england'].includes(key)) return 'GBP'
   if (['austria','belgium','croatia','cyprus','estonia','finland','france','germany','greece','ireland','italy','latvia','lithuania','luxembourg','malta','netherlands','portugal','slovakia','slovenia','spain'].includes(key)) return 'EUR'
-  return 'USD'
+  return null
+}
+
+export function defaultCurrency(country: string | null): Currency {
+  return currencyForCountry(country) ?? 'USD'
 }
 
 export function moneyLevel(band: string): Level {
