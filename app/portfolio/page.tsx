@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
 
+import { formatJournalDate, journalDate } from '../lib/journal-date'
+
 const PRIMARY = '#9B8EC4'
 const PRIMARY_BG = '#F0EBF9'
 const PRIMARY_BORDER = '#DDD0F0'
@@ -40,27 +42,30 @@ function getDateCutoff(range: DateRange): Date | null {
   if (range === 'all') return null
   const months = range === '1m' ? 1 : range === '3m' ? 3 : 6
   const d = new Date()
-  d.setMonth(d.getMonth() - months)
-  return d
+  const cutoff = new Date(d.getFullYear(), d.getMonth() - months, 1)
+  const lastDay = new Date(cutoff.getFullYear(), cutoff.getMonth() + 1, 0).getDate()
+  cutoff.setDate(Math.min(d.getDate(), lastDay))
+  return cutoff
 }
 
 export default function PortfolioPage() {
   const [entries,   setEntries]   = useState<any[]>([])
   const [child,     setChild]     = useState<any>(null)
   const [loading,   setLoading]   = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [accountId, setAccountId] = useState<string | null>(null)
   const [isMobile,  setIsMobile]  = useState(false)
   const [dateRange, setDateRange] = useState<DateRange>('3m')
   const router = useRouter()
 
   useEffect(() => {
-    const stored = localStorage.getItem('activeChild')
-    if (!stored) { router.replace('/dashboard/children'); return }
     let selected
-    try { selected = JSON.parse(stored) } catch { router.replace('/dashboard/children'); return }
+    try { selected = JSON.parse(localStorage.getItem('activeChild') ?? 'null') } catch { router.replace('/dashboard/children'); return }
     supabase.auth.getUser().then(({ data }) => {
       const uid = data?.user?.id
       if (!uid) { router.push('/auth'); return }
       if (selected?.user_id !== uid || !selected.id) { router.replace('/dashboard/children'); return }
+      setAccountId(uid)
       setChild(selected)
       void loadEntries(uid, selected.id)
     })
@@ -72,6 +77,7 @@ export default function PortfolioPage() {
 
   async function loadEntries(uid: string, childId: string) {
     setLoading(true)
+    setLoadError(false)
     try {
       const { data, error } = await supabase
         .from('journal_entries')
@@ -81,8 +87,8 @@ export default function PortfolioPage() {
         .order('created_at', { ascending: false })
       if (error) throw error
       setEntries(data || [])
-    } catch (e) {
-      console.error(e)
+    } catch {
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -90,7 +96,7 @@ export default function PortfolioPage() {
 
   const cutoff = getDateCutoff(dateRange)
   const filteredEntries = cutoff
-    ? entries.filter(e => new Date(e.date) >= cutoff)
+    ? entries.filter(e => { const date = journalDate(e.date, e.created_at); return !!date && date >= cutoff })
     : entries
 
   const grouped: Record<string, any[]> = {}
@@ -112,7 +118,7 @@ export default function PortfolioPage() {
       <div className="entry-card" style={{ background: BEIGE_CARD, borderRadius: 16, padding: isMobile ? 16 : 20, border: `1px solid ${BEIGE_BORDER}`, marginBottom: 10, boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' as const, marginBottom: 10 }}>
           <span style={{ padding: '3px 10px', borderRadius: 100, background: PRIMARY_BG, color: PRIMARY, fontSize: 11, fontWeight: 700, border: `1px solid ${PRIMARY_BORDER}` }}>📍 {entry.city}</span>
-          <span style={{ padding: '3px 10px', borderRadius: 100, background: BEIGE, color: TEXT_MUTED, fontSize: 11, fontWeight: 700, border: `1px solid ${BEIGE_BORDER}` }}>📅 {entry.date}</span>
+          <span style={{ padding: '3px 10px', borderRadius: 100, background: BEIGE, color: TEXT_MUTED, fontSize: 11, fontWeight: 700, border: `1px solid ${BEIGE_BORDER}` }}>📅 {formatJournalDate(entry.date, entry.created_at)}</span>
         </div>
         <p style={{ fontSize: 14, color: TEXT, lineHeight: 1.7, margin: 0 }}>{entry.text}</p>
       </div>
@@ -195,6 +201,10 @@ export default function PortfolioPage() {
           <div style={{ textAlign: 'center', padding: 60 }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}>🎨</div>
             <p style={{ color: TEXT_MUTED }}>Loading portfolio...</p>
+          </div>
+        ) : loadError ? (
+          <div role="alert"><p>Could not load your portfolio.</p>
+            <button className="underline" onClick={() => { if (accountId && child?.id) void loadEntries(accountId, child.id) }}>Try again</button>
           </div>
         ) : entries.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 60, color: TEXT_MUTED }}>
