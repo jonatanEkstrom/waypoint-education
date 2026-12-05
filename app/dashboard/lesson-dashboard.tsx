@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import QuickCheck from './lesson-quick-check'
+import LessonRecapPanel from './lesson-recap'
 import PlaceMissionCard, { FieldMissionCard } from './place-mission'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -67,6 +68,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
 }) {
   const child = selectedChild
   const [showMoney, setShowMoney] = useState(false)
+  const [recapRevision, setRecapRevision] = useState(0)
   const [resumeSubject, setResumeSubject] = useState<string | null>(null)
   const [selectedSubjectSlug, setSelectedSubjectSlug] = useState<string | null>(null)
   const [lesson, setLesson] = useState<any>(null)
@@ -298,6 +300,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
       }, { onConflict: 'child_id,concept_id', ignoreDuplicates: status === 'needs_review' })
         .abortSignal(deadlineSignal(10_000))
       if (error) throw error
+      if (status === 'completed') setRecapRevision(value => value + 1)
       await loadLesson(selectedSubjectSlug)
     } catch (e) {
       setProgressError(true)
@@ -649,6 +652,8 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
               <p style={{ color: TEXT_MUTED, fontSize: 14, margin: 0 }}>Choose one subject to get started. You can pause whenever you need.</p>
               <Link href={`/dashboard/children?edit=${encodeURIComponent(child.id)}`} style={{ display: 'inline-block', marginTop: 8, color: PRIMARY_DARK, fontWeight: 700 }}>Edit lesson subjects</Link>
             </div>
+
+            <LessonRecapPanel key={child.id} childId={child.id} revision={recapRevision} />
 
             {!selectedSubjectSlug && resumeSubject && availableSubjects.has(resumeSubject) && (
               <button type="button" className="tap-btn" onClick={() => handleSubjectClick(resumeSubject)}

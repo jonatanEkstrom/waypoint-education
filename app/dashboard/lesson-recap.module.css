@@ -1,0 +1,10 @@
+.panel { background: #fffdf9; border: 1px solid #d9cdec; border-radius: 14px; margin: 0 0 16px; color: #32254b; }
+.panel summary { cursor: pointer; font-weight: 750; padding: 14px 16px; min-height: 44px; }
+.panel summary:focus-visible, .panel button:focus-visible { outline: 2px solid #5b3c86; outline-offset: 2px; }
+.body { padding: 0 16px 14px; }
+.body p { margin: 0 0 8px; line-height: 1.4; }
+.note, .details { color: #655878; font-size: .875rem; }
+.count, .title { font-weight: 700; }
+.list { list-style: none; margin: 9px 0 13px; padding: 0; }
+.list li { display: grid; gap: 3px; padding: 9px 0; border-bottom: 1px solid #e8e1ee; overflow-wrap: anywhere; }
+.panel button { font: inherit; color: #4e386f; background: #f6f0fb; border: 1px solid #9d84bf; border-radius: 8px; min-height: 44px; padding: 7px 12px; cursor: pointer; }

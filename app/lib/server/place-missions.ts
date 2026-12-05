@@ -46,6 +46,30 @@ const autobahn: Landmark = {
   context: 'The German motorway operator describes a network of about 13,300 kilometres.',
   source: { title: 'Die Autobahn GmbH des Bundes', url: 'https://www.autobahn.de/presse/mitteilung/start-der-winterdienstsaison-nachhaltig-fuer-sichere-autobahnen' },
 }
+const pisa: Landmark = {
+  clue: 'Find the bell tower beside the cathedral in Pisa. It is famous for leaning.',
+  place: 'Leaning Tower of Pisa', alternatives: ['Kaknästornet', 'Taipei 101'],
+  context: 'The tower is the cathedral bell tower in Pisa’s Piazza del Duomo.',
+  source: { title: 'Opera della Primaziale Pisana', url: 'https://www.opapisa.it/wp-content/uploads/2024/07/Scheda_informativa_Campanile_V01.pdf' },
+}
+const grimsta: Landmark = {
+  clue: 'Find the sports ground in Hässelby-Vällingby that includes a full-size football pitch.',
+  place: 'Grimsta IP', alternatives: ['Avicii Arena', 'Kaknästornet'],
+  context: 'A City of Stockholm project report records the dimensions of the football pitch at this sports ground. Other pitches can be different sizes.',
+  source: { title: 'City of Stockholm project report', url: 'https://meetingspublic.stockholm.se/welcome-sv/namnder-styrelser/fastighetsnamnden/mote-2021-03-09/agenda/godkand-r-1-grimsta-ip-atgardande-av-uppkomna-skador-pa-laktarbyggnad-och-fotbollsplan-genomforandebeslutpdf-93537?downloadMode=open#page=2' },
+}
+const taipeiTower: Landmark = {
+  clue: 'Find the tall building in Taipei with an observatory on the 89th floor.',
+  place: 'Taipei 101', alternatives: ['Leaning Tower of Pisa', 'Kaknästornet'],
+  context: 'The building’s operator gives the height of the 89th-floor observation deck separately from the height of the tower.',
+  source: { title: 'Taipei 101 Observatory', url: 'https://www.taipei-101.com.tw/en/observatory/' },
+}
+const mutianyu: Landmark = {
+  clue: 'Find the section of the Great Wall in Beijing’s Huairou District known for its many watchtowers.',
+  place: 'Mutianyu Great Wall', alternatives: ['Visby ringmur', 'Taipei 101'],
+  context: 'Beijing’s municipal government identifies Mutianyu as a Ming-era section of the Great Wall.',
+  source: { title: 'Beijing municipal government', url: 'https://english.beijing.gov.cn/travellinginbeijing/attractions/202603/t20260325_4566115.html' },
+}
 const check = (prompt: string, options: readonly string[], answer: number, hint: string, why: string): Choice =>
   ({ prompt, options, answer, hint, why })
 
@@ -121,11 +145,58 @@ const towerEvidence: Exercise = {
   tryIt: 'Write one sentence giving the claim, the evidence and the limit of that evidence.',
 }
 
+const arenaSeats: Exercise = {
+  reading: 'Globen’s capacity depends on the event layout. In our pretend seating plan, one section has 452 seats. Families have booked 178 of them.',
+  understand: check('Does 452 describe the real arena?', ['Yes, it is the arena capacity', 'No, it is one section of a pretend plan'], 1, 'Look for “pretend” and “one section”.', '452 and 178 are for a practice seating plan, not a real booking.'),
+  apply: check('How many seats are not booked in this model?', ['274', '284', '630'], 0, 'Align the hundreds, tens and ones. You need to exchange to subtract eight ones from two.', '452 − 178 = 274. Exchange a ten for ten ones, then a hundred for ten tens.'),
+  tryIt: 'Draw a hundreds, tens and ones grid. Show the exchanges and check by adding 178 + 274.',
+}
+const wallHistory: Exercise = {
+  reading: 'Region Gotland describes a limestone wall built in stages to defend Visby and its trade. A solid wall created a barrier along the edge of the town.',
+  understand: check('What was one reason for building the wall?', ['To protect the town and trade', 'To mark where people should plant trees'], 0, 'Look for the words “to defend”.', 'Defence was a reason for building the wall.'),
+  apply: check('Which describes a result of putting up the wall?', ['People decided they wanted protection', 'The town had a stone barrier around it'], 1, 'A result is what happened after the builders acted.', 'Wanting protection comes before building. Having a barrier comes afterwards.'),
+  tryIt: 'Explain the difference in two sentences: “They built it because…” and “As a result…”.',
+}
+const riverSummary: Exercise = {
+  reading: 'Vang Vieng sits beside the Nam Song. Limestone peaks and cliffs rise around the town. Tourism Laos describes a landscape marked by both the river and the mountains.',
+  understand: check('What is the passage mostly about?', ['How to buy a boat', 'The landscape around Vang Vieng'], 1, 'Look for what both the river and the peaks describe.', 'Both details tell us what the land around the town looks like.'),
+  apply: check('Which sentence sums up the passage best?', ['Vang Vieng lies beside a river and is surrounded by limestone peaks.', 'Vang Vieng has only flat land and no river.'], 0, 'Keep the main idea and its two strongest details.', 'This keeps the river and the limestone landscape in one sentence.'),
+  tryIt: 'Say the main idea in your own words. Keep it to one sentence.',
+}
+const pisaAngle: Exercise = {
+  reading: 'Pisa’s bell tower leans. Imagine a practice drawing, not a measurement of the real tower. Its tower line leans to the right from its base. The ground line also runs to the right from that base.',
+  understand: check('Which lines meet at the marked base in this drawing?', ['The leaning tower line and the ground line', 'Two lines at the top of the tower'], 0, 'Both lines in the last two sentences start at the base.', 'The angle we are comparing is between those two lines at the base.'),
+  apply: check('How does that opening compare with a square paper corner?', ['It is wider', 'It is narrower', 'It is the same'], 1, 'Draw a vertical line at the base first. The right-leaning line moves toward the ground line.', 'The vertical and ground lines originally make a right angle. Leaning toward the ground makes a smaller opening.'),
+  tryIt: 'Draw a second model that leans to the left. Compare its opening with the same right-pointing ground line.',
+}
+const pitchArea: Exercise = {
+  reading: 'A City of Stockholm report records the rectangular pitch at Grimsta IP as 105 metres long and 65 metres wide. Imagine drawing a diagonal across that rectangle on paper.',
+  understand: check('Which number is the width of the pitch in the report?', ['65 m', '105 m'], 0, 'Find the word “wide”.', '65 metres is the width, not the diagonal.'),
+  apply: check('What is the area on one side of that diagonal?', ['6,825 m²', '3,412.5 m²', '170 m²'], 1, 'Multiply length by width, then halve the rectangle’s area.', 'The full rectangle is 105 × 65 = 6,825 m². The diagonal makes two equal triangles, each 3,412.5 m².'),
+  tryIt: 'Draw a small rectangle and cut it along a diagonal. Turn one piece round to check the triangles are equal.',
+}
+const taipeiRound: Exercise = {
+  reading: 'Taipei 101 describes the observation deck on floor 89 as 382 metres above the ground. The floor number and the height are two different measurements.',
+  understand: check('What does 382 describe?', ['The floor number', 'The deck’s height in metres'], 1, 'Which number has the unit “metres”?', '382 metres is the deck height. 89 names the floor.'),
+  apply: check('What is that height to the nearest ten and the nearest hundred?', ['380 m and 400 m', '390 m and 300 m', '380 m and 300 m'], 0, 'Compare 382 with 380 and 390, then with 300 and 400.', '382 is closer to 380 than 390. It is also closer to 400 than 300.'),
+  tryIt: 'Mark 380, 382 and 390 on one number line. Use another line for the hundreds.',
+}
+const wallMap: Exercise = {
+  reading: 'Beijing’s municipal government locates the Mutianyu section of the Great Wall in Huairou District. Huairou is within Beijing Municipality, which is in China. On a map, urban Beijing and the municipality are not the same area.',
+  understand: check('Which district contains the Mutianyu section?', ['Huairou', 'Beijing Municipality'], 0, 'The first sentence names a district, not the municipality.', 'Huairou is the district. Beijing is the larger municipality.'),
+  apply: check('Which order goes from the smallest area to the largest?', ['China → Huairou District → Beijing Municipality', 'Huairou District → Beijing Municipality → China'], 1, 'Put the district inside the municipality and the municipality inside the country.', 'Huairou is within Beijing Municipality. Beijing Municipality is within China.'),
+  tryIt: 'Draw three boxes, one inside the next. Label the boxes with the three areas and mark Mutianyu in the smallest.',
+}
+
 type Entry = { id: string; country: readonly string[]; cities?: readonly string[]; landmark: Landmark; exercise: Exercise; goal: string; band: string }
 const sweden = ['sweden', 'sverige', 'se']
 const germany = ['germany', 'deutschland', 'tyskland', 'de']
 const laos = ['laos', 'lao people s democratic republic', 'lao pdr', 'lao peoples democratic republic', 'la']
 const stockholm = ['stockholm', 'stockholms stad']
+const pisaCities = ['pisa']
+const taipeiCities = ['taipei', 'taipei city', 'taibei', 'taipei municipality', '臺北', '臺北市', '台北', '台北市']
+const beijingCities = ['beijing', 'beijing city', 'beijing municipality', 'peking', '北京市', '北京']
+const vangVieng = ['vang vieng', 'vangvieng', 'vang viang', 'vangviang']
 const entries: Entry[] = [
   { id: 'tower-compare', country: sweden, cities: stockholm, landmark: tower, exercise: towerCompare, goal: 'm34_long_short', band: '3-4' },
   { id: 'tower-blocks', country: sweden, cities: stockholm, landmark: tower, exercise: towerBlocks, goal: 'm56_length', band: '5-6' },
@@ -136,17 +207,31 @@ const entries: Entry[] = [
   { id: 'tower-convert', country: sweden, cities: stockholm, landmark: tower, exercise: towerConvert, goal: 'm1012_unit_conversion', band: '10-12' },
   { id: 'arena-numbers', country: sweden, cities: stockholm, landmark: arena, exercise: arenaNumbers, goal: 'm1012_place_value_million', band: '10-12' },
   { id: 'wall-convert', country: sweden, cities: ['visby'], landmark: wall, exercise: wallConvert, goal: 'm1012_unit_conversion', band: '10-12' },
-  { id: 'river-tens', country: laos, cities: ['vang vieng', 'vangvieng', 'vang viang', 'vangviang'], landmark: namSong, exercise: riverTens, goal: 'm79_place_value_100', band: '7-9' },
+  { id: 'river-tens', country: laos, cities: vangVieng, landmark: namSong, exercise: riverTens, goal: 'm79_place_value_100', band: '7-9' },
   { id: 'road-convert', country: germany, landmark: autobahn, exercise: roadConvert, goal: 'm1012_unit_conversion', band: '10-12' },
   { id: 'road-scale', country: germany, landmark: autobahn, exercise: roadScale, goal: 'm13_scale_maps', band: '13+' },
   { id: 'tower-evidence', country: sweden, cities: stockholm, landmark: tower, exercise: towerEvidence, goal: 'hist_13plus_source_claim', band: '13+' },
+  { id: 'arena-seats', country: sweden, cities: stockholm, landmark: arena, exercise: arenaSeats, goal: 'm79_column_sub', band: '7-9' },
+  { id: 'wall-history', country: sweden, cities: ['visby'], landmark: wall, exercise: wallHistory, goal: 'hist_7-9_cause_effect', band: '7-9' },
+  { id: 'river-summary', country: laos, cities: vangVieng, landmark: namSong, exercise: riverSummary, goal: 'e79_summarise', band: '7-9' },
+  { id: 'pisa-angle', country: ['italy', 'italia', 'italien', 'it'], cities: pisaCities, landmark: pisa, exercise: pisaAngle, goal: 'm79_angles_lines', band: '7-9' },
+  { id: 'grimsta-area', country: sweden, cities: stockholm, landmark: grimsta, exercise: pitchArea, goal: 'm1012_area_shapes', band: '10-12' },
+  { id: 'taipei-round', country: ['taiwan', 'taiwan province of china', 'taiwan republic of china', 'tw', '臺灣', '台灣'], cities: taipeiCities, landmark: taipeiTower, exercise: taipeiRound, goal: 'm79_round_10_100', band: '7-9' },
+  { id: 'mutianyu-map', country: ['china', 'kina', 'cn', 'mainland china', 'people s republic of china', '中国', '中华人民共和国'], cities: beijingCities, landmark: mutianyu, exercise: wallMap, goal: 'g79_cities_regions', band: '7-9' },
 ]
 function normalise(location: string | null) {
   return (location ?? '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
-    .replace(/[^a-z0-9]+/g, ' ').trim()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 const shortReadings: Record<string, string> = {
+  'arena-seats': 'This is a pretend plan. One section has 452 seats. Families booked 178 seats.',
+  'wall-history': 'People built the wall to protect Visby and its trade. The wall formed a barrier.',
+  'river-summary': 'The Nam Song flows by Vang Vieng. Limestone mountains rise around the town.',
+  'pisa-angle': 'Look at a pretend drawing. The tower line leans right. The ground line goes right too.',
+  'grimsta-area': 'In the report, the pitch is 105 m long and 65 m wide. Draw a diagonal across its rectangle.',
+  'taipei-round': 'The deck is on floor 89. The deck is 382 m high.',
+  'mutianyu-map': 'Mutianyu is in Huairou District. Huairou is in Beijing Municipality. Beijing is in China.',
   'tower-floors': 'The tower has 34 floors. The number is a count, not a height.',
   'wall-towers': 'The old wall had two kinds of tower. 29 rose from the ground. 22 sat on the wall.',
   'tower-ruler': 'The tower is 155 m tall without its mast. Measure the drawing in centimetres.',

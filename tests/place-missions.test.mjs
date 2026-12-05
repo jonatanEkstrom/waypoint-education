@@ -60,3 +60,34 @@ test('a field mission never needs a made-up named place or real measurement', ()
   assert.equal(fieldMissionForGoal({ ...p, city: null }), null)
   assert.equal(fieldMissionForGoal({ ...p, goal: 'm1012_volume' }), null)
 })
+
+test('new source-backed missions match real locations and existing age/goal pairs', () => {
+  const cases = [
+    ['Stockholm', 'SE', '7-9', 'm79_column_sub', 'arena-seats', '274'],
+    ['Visby', 'Sweden', '7-9', 'hist_7-9_cause_effect', 'wall-history', 'The town had a stone barrier around it'],
+    ['Vang Viang', 'Laos', '7-9', 'e79_summarise', 'river-summary', 'Vang Vieng lies beside a river and is surrounded by limestone peaks.'],
+    ['Pisa', 'Italia', '7-9', 'm79_angles_lines', 'pisa-angle', 'It is narrower'],
+    ['Stockholms stad', 'Sverige', '10-12', 'm1012_area_shapes', 'grimsta-area', '3,412.5 m²'],
+    ['台北市', '臺灣', '7-9', 'm79_round_10_100', 'taipei-round', '380 m and 400 m'],
+    ['Beijing Municipality', 'China', '7-9', 'g79_cities_regions', 'mutianyu-map', 'Huairou District → Beijing Municipality → China'],
+    ['北京市', '中华人民共和国', '7-9', 'g79_cities_regions', 'mutianyu-map', 'Huairou District → Beijing Municipality → China'],
+  ]
+  for (const [city, country, band, goal, id, answer] of cases) {
+    const input = { city, country, band, goal }
+    const mission = choose(input)
+    const supported = choose({ ...input, readingLevel: 'early' })
+    assert.equal(mission?.id, id)
+    assert.equal(mission.apply.options[mission.apply.answer], answer)
+    assert.doesNotThrow(() => new URL(mission.source.url))
+    assert.equal(mission.source.url.startsWith('https://'), true)
+    assert.equal(supported.readTogether, true)
+    assert.ok(supported.reading.length < mission.reading.length)
+    assert.deepEqual(supported.apply, mission.apply)
+    assert.notEqual(choose({ ...input, band: '5-6' })?.id, id)
+    assert.notEqual(choose({ ...input, city: 'Unrelated town' })?.id, id)
+  }
+  assert.equal(choose({ city: '台北市', country: 'China', band: '7-9', goal: 'm79_round_10_100' }), null)
+  assert.equal(choose({ city: 'Pisa', country: 'Italy', band: '7-9', goal: 'm79_measure_units' }), null)
+  assert.match(choose({ band: '7-9', goal: 'm79_column_sub' }).reading, /pretend/)
+  assert.match(choose({ city: 'Pisa', country: 'IT', band: '7-9', goal: 'm79_angles_lines' }).reading, /not a measurement/)
+})
