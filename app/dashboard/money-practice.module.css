@@ -51,3 +51,5 @@
 .blocks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 23rem; gap: 6px; margin: 10px 0; }
 .blocks > span { background: #f0ebf5; border: 1px solid #9b8ab5; border-radius: 6px; height: 22px; overflow: hidden; }
 .blocks > span > span { display: block; background: #6a4599; height: 100%; }
+.content .banknote { min-width: 70px; border-radius: 7px; border-color: #477d63; background: #e6f4e6; }
+.banknote small { display: block; font-size: .65rem; }

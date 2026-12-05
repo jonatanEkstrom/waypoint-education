@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import QuickCheck from './lesson-quick-check'
+import PlaceMissionCard, { FieldMissionCard } from './place-mission'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
@@ -242,7 +243,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ child_id: child.id, subject_slug: slug, city: child.city, country: child.country })
+        body: JSON.stringify({ child_id: child.id, subject_slug: slug })
       })
       if (!res.ok || !res.body) throw new Error('Failed to load lesson')
       const reader = res.body.getReader()
@@ -789,6 +790,10 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
                         <p style={{ fontSize: 15, color: TEXT, margin: 0, lineHeight: 1.75 }}>{lesson.example}</p>
                       </div>
                     )}
+
+                    {lesson.place_mission && <PlaceMissionCard key={`${child.id}:${lesson.concept_id}:${lesson.place_mission.id}`} mission={lesson.place_mission} />}
+
+                    {lesson.field_mission && <FieldMissionCard key={`${child.id}:${lesson.concept_id}:field`} mission={lesson.field_mission} />}
 
                     {lesson.activity && (
                       <div style={{ background: PRIMARY_BG, borderRadius: 14, padding: 18, marginBottom: 16, border: `2px solid ${PRIMARY_BORDER}` }}>

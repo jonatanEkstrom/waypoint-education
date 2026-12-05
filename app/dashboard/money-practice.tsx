@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyMission, moneyRound, readSavings, savingExample, savingsBlocks, savingsProgress, wholeAmount } from './money-model'
+import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyMission, moneyRound, readSavings, savingExample, savingsBlocks, savingsLimit, savingsProgress, wholeAmount } from './money-model'
 import type { Currency, Savings } from './money-model'
 import styles from './money-practice.module.css'
 
@@ -20,9 +20,9 @@ export default function MoneyPractice({ band, country, storageKey }: { band: str
   const level = moneyLevel(band)
   return <div className={styles.content}>
     <p>Play shop, make choices and save for something you want.</p>
-    {level === 'starter' && <p className={styles.note}>Grown-up: read the question together. Try using real coins or pretend counters.</p>}
+    {level === 'starter' && <p className={styles.note}>Grown-up: read the question together. Try using real money or pretend counters.</p>}
     <div role="group" aria-label="Money activities" className={styles.actions}>
-      {modes.map(({ id, name }) => <button type="button" key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>{name}</button>)}
+      {modes.map(({ id, name }) => <button type="button" key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>{id === 'pay' && currency === 'LAK' ? 'Pay with notes' : name}</button>)}
     </div>
     {mode !== 'save' && <label className={styles.field}>
       Practice currency
@@ -53,13 +53,14 @@ function MoneyMission({ band, currency, onSave }: { band: string; currency: Curr
     <p className={styles.kicker}>Money mission</p>
     <h3>{mission.title}</h3>
     <p>{mission.intro}</p>
+    {currency === 'LAK' && <p className={styles.note}>In this pretend shop, every money amount is in thousands of Lao kip. For example, 5 means 5,000 kip.</p>}
     {step ? <>
       <p className={styles.kicker}>Step {index + 1} of {mission.steps.length}</p>
       <h4 tabIndex={-1} ref={stepTitle}>{step.prompt}</h4>
       <ul className={styles.priceCards}>
         {step.cards.map(card => <li key={card.label}>
           <span className={styles.illustration} aria-hidden="true">{card.icon}</span>
-          <span>{card.label}</span><strong>{card.price} {currency}</strong>
+          <span>{card.label}</span><strong>{card.price} {currency === 'LAK' ? 'thousand kip' : currency}</strong>
         </li>)}
       </ul>
       <div className={styles.actions} role="group" aria-label="Choose your answer">
@@ -93,26 +94,29 @@ function ShopGame({ mode, level, currency }: { mode: 'pay' | 'change'; level: Re
   const { item, price, paid } = moneyRound(level, index, currency)
   const change = paid - price
   const total = coins.reduce((sum, coin) => sum + coin, 0)
-  const options = changeOptions(change, index)
-  const denominations = currencies[currency].coins
-  const maxCoins = price + 10
+  const usesNotes = currency === 'LAK'
+  const piece = usesNotes ? 'note' : 'coin'
+  const options = changeOptions(change, index, usesNotes ? 1000 : 1)
+  const denominations = usesNotes ? currencies.LAK.notes : currencies[currency].coins
+  const maxCoins = price + (usesNotes ? 20_000 : 10)
+  const amountLabel = (amount: number) => usesNotes ? amount.toLocaleString('en-US') : amount
 
   function checkPrice() {
     if (total === price) {
       setCorrect(true)
-      setFeedback(`Exactly right! You paid ${price} ${currency}.`)
+      setFeedback(`Exactly right! You paid ${amountLabel(price)} ${currency}.`)
     } else {
       setFeedback(total < price
-        ? `You need ${price - total} ${currency} more.`
-        : `That is ${total - price} ${currency} too much. Remove a coin and try again.`)
+        ? `You need ${amountLabel(price - total)} ${currency} more.`
+        : `That is ${amountLabel(total - price)} ${currency} too much. Remove a ${piece} and try again.`)
     }
   }
 
   function checkChange(choice: number) {
     if (choice === change) {
       setCorrect(true)
-      setFeedback(`Exactly right! ${price} + ${change} = ${paid}.`)
-    } else setFeedback(`Try again. Count up from ${price} to ${paid}, or subtract ${price} from ${paid}.`)
+      setFeedback(`Exactly right! ${amountLabel(price)} + ${amountLabel(change)} = ${amountLabel(paid)}.`)
+    } else setFeedback(`Try again. Count up from ${amountLabel(price)} to ${amountLabel(paid)}, or subtract ${amountLabel(price)} from ${amountLabel(paid)}.`)
   }
 
   function next() {
@@ -125,21 +129,21 @@ function ShopGame({ mode, level, currency }: { mode: 'pay' | 'change'; level: Re
   return <div className={styles.game}>
     <h3>{mode === 'pay' ? 'At the little shop' : 'What is your change?'}</h3>
     <p>{mode === 'pay'
-      ? <>Buy {item} for <strong>{price} {currency}</strong>.</>
-      : <>You buy {item} for <strong>{price} {currency}</strong> and pay with <strong>{paid} {currency}</strong>. How much comes back?</>}</p>
+      ? <>Buy {item} for <strong>{amountLabel(price)} {currency}</strong>.</>
+      : <>You buy {item} for <strong>{amountLabel(price)} {currency}</strong> and pay with <strong>{amountLabel(paid)} {currency}</strong>. How much comes back?</>}</p>
     {mode === 'pay' ? <>
-      <div className={styles.actions} role="group" aria-label="Add coins">
-        {denominations.map(coin => <button disabled={correct || total >= maxCoins} key={coin} type="button" className={styles.coin} aria-label={`Add ${coin} ${currency} coin`} onClick={() => { setCoins(items => [...items, coin]); setFeedback('') }}>{coin}<small>{currency}</small></button>)}
+      <div className={styles.actions} role="group" aria-label={usesNotes ? "Add notes" : "Add coins"}>
+        {denominations.map(coin => <button disabled={correct || total >= maxCoins} key={coin} type="button" className={usesNotes ? styles.banknote : styles.coin} aria-label={`Add ${amountLabel(coin)} ${currency} ${piece}`} onClick={() => { setCoins(items => [...items, coin]); setFeedback('') }}>{amountLabel(coin)}<small>{currency}</small></button>)}
       </div>
-      <p role="status">On the counter: <strong>{total} {currency}</strong>{coins.length > 0 && <span className={styles.note}> ({denominations.filter(coin => coins.includes(coin)).map(coin => `${coins.filter(value => value === coin).length}×${coin}`).join(' + ')})</span>}</p>
+      <p role="status">On the counter: <strong>{amountLabel(total)} {currency}</strong>{coins.length > 0 && <span className={styles.note}> ({denominations.filter(coin => coins.includes(coin)).map(coin => `${coins.filter(value => value === coin).length}×${amountLabel(coin)}`).join(' + ')})</span>}</p>
       <div className={styles.actions}>
-        <button type="button" disabled={correct || coins.length === 0} onClick={() => { setCoins(items => items.slice(0, -1)); setFeedback('') }}>Undo coin</button>
-        <button type="button" disabled={correct || coins.length === 0} onClick={() => { setCoins([]); setFeedback('') }}>Clear coins</button>
+        <button type="button" disabled={correct || coins.length === 0} onClick={() => { setCoins(items => items.slice(0, -1)); setFeedback('') }}>Undo {piece}</button>
+        <button type="button" disabled={correct || coins.length === 0} onClick={() => { setCoins([]); setFeedback('') }}>Clear {piece}s</button>
         <button type="button" className={styles.primary} disabled={correct || total === 0} onClick={checkPrice}>Check payment</button>
       </div>
     </> :
       <div className={styles.actions} role="group" aria-label="Possible amounts of change">
-        {options.map(option => <button key={option} type="button" disabled={correct} onClick={() => checkChange(option)}>{option} {currency}</button>)}
+        {options.map(option => <button key={option} type="button" disabled={correct} onClick={() => checkChange(option)}>{amountLabel(option)} {currency}</button>)}
       </div>}
     <p className={styles.feedback} role="status">{feedback}</p>
     {correct && <button className={styles.primary} type="button" onClick={next}>Next question</button>}
@@ -167,8 +171,9 @@ function SavingsGame({ currency, level, goal, onGoal, storageKey }: { currency: 
 
   function start(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const price = wholeAmount(target)
-    const already = wholeAmount(starting || '0', 0)
+    const limit = savingsLimit(chosenCurrency)
+    const price = wholeAmount(target, 1, limit)
+    const already = wholeAmount(starting || '0', 0, limit)
     if (!item.trim() || price === null || already === null || already > price) {
       setError('Enter a name and a whole-number price. Money already saved cannot exceed the price.')
       return
@@ -202,8 +207,8 @@ function SavingsGame({ currency, level, goal, onGoal, storageKey }: { currency: 
         <input required maxLength={60} value={item} onChange={e => setItem(e.target.value)} placeholder="A superhero costume" />
       </label>
       <div className={styles.fields}>
-        <label className={styles.field}>Price <input required inputMode="numeric" maxLength={6} value={target} onChange={e => setTarget(e.target.value)} /></label>
-        <label className={styles.field}>Already saved <input inputMode="numeric" maxLength={6} value={starting} onChange={e => setStarting(e.target.value)} placeholder="0" /></label>
+        <label className={styles.field}>Price <input required inputMode="numeric" maxLength={chosenCurrency === 'LAK' ? 9 : 6} value={target} onChange={e => setTarget(e.target.value)} /></label>
+        <label className={styles.field}>Already saved <input inputMode="numeric" maxLength={chosenCurrency === 'LAK' ? 9 : 6} value={starting} onChange={e => setStarting(e.target.value)} placeholder="0" /></label>
       </div>
       <label className={styles.field}>Savings currency
         <select value={chosenCurrency} onChange={e => setChosenCurrency(e.target.value as Currency)}>
@@ -221,7 +226,7 @@ function SavingsGame({ currency, level, goal, onGoal, storageKey }: { currency: 
       <p role="status"><strong>{goal.saved} of {goal.target} {goal.currency}</strong> saved{!getStarted && ` (${progress.percent}%)`}. {progress.remaining > 0 ? `${progress.remaining} ${goal.currency} to go.` : 'You reached your goal!'}</p>
       {progress.remaining > 0 && <form onSubmit={deposit} className={styles.form}>
         <label className={styles.field}>Amount to add ({goal.currency})
-          <input required inputMode="numeric" maxLength={6} value={add} onChange={e => setAdd(e.target.value)} />
+          <input required inputMode="numeric" maxLength={goal.currency === 'LAK' ? 9 : 6} value={add} onChange={e => setAdd(e.target.value)} />
         </label>
         {getStarted && <p className={styles.note}>Add only what you actually put aside. Watch the blocks fill as you get closer.</p>}
         <button type="submit" className={styles.primary}>Add to savings</button>

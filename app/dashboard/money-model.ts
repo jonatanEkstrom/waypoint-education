@@ -1,6 +1,7 @@
 export const currencies = {
   SEK: { coins: [1, 2, 5, 10], label: 'Swedish kronor' },
   THB: { coins: [1, 2, 5, 10], label: 'Thai baht' },
+  LAK: { coins: [], notes: [1000, 2000, 5000, 10000, 20000], label: 'Lao kip' },
   EUR: { coins: [1, 2], label: 'Euros' },
   GBP: { coins: [1, 2], label: 'British pounds' },
   USD: { coins: [1], label: 'US dollars' },
@@ -13,6 +14,7 @@ export function defaultCurrency(country: string | null): Currency {
   const key = (country ?? '').trim().toLowerCase()
   if (['sweden', 'sverige', 'se'].includes(key)) return 'SEK'
   if (['thailand', 'th'].includes(key)) return 'THB'
+  if (['laos', 'la', 'lao pdr', 'lao people s democratic republic', 'lao peoples democratic republic'].includes(key.replace(/[’']/g, ' '))) return 'LAK'
   if (['united kingdom', 'great britain', 'uk', 'gb', 'england'].includes(key)) return 'GBP'
   if (['austria','belgium','croatia','cyprus','estonia','finland','france','germany','greece','ireland','italy','latvia','lithuania','luxembourg','malta','netherlands','portugal','slovakia','slovenia','spain'].includes(key)) return 'EUR'
   return 'USD'
@@ -33,12 +35,13 @@ const rounds = {
 export function moneyRound(level: Level, index: number, currency: Currency) {
   const round = rounds[level][index % rounds[level].length]
   // Whole-dollar prices stay small when the only modelled US coin is the dollar coin.
+  if (currency === 'LAK') return { ...round, price: round.price * 1000, paid: round.paid * 1000 }
   if (currency === 'USD') return { ...round, price: Math.min(round.price, level === 'challenge' ? 12 + index % 4 : 5 + index % 4) }
   return round
 }
 
-export function changeOptions(change: number, index: number) {
-  const choices = [change, change + 2, Math.max(0, change - 1)]
+export function changeOptions(change: number, index: number, step = 1) {
+  const choices = [change, change + 2 * step, Math.max(0, change - step)]
   const offset = index % choices.length
   return [...choices.slice(offset), ...choices.slice(0, offset)]
 }
@@ -46,8 +49,10 @@ export function changeOptions(change: number, index: number) {
 export type Savings = { name: string; target: number; saved: number; currency: Currency }
 const MAX_AMOUNT = 100_000
 
+export function savingsLimit(currency: Currency) { return currency === 'LAK' ? 100_000_000 : MAX_AMOUNT }
+
 export function wholeAmount(value: string, min = 1, max = MAX_AMOUNT) {
-  if (!/^\d{1,6}$/.test(value.trim())) return null
+  if (!/^\d{1,9}$/.test(value.trim())) return null
   const parsed = Number(value)
   return parsed >= min && parsed <= max ? parsed : null
 }
@@ -61,9 +66,9 @@ export function readSavings(raw: string | null): Savings | null {
   try {
     const x = JSON.parse(raw) as Partial<Savings> | null
     if (!x || typeof x.name !== 'string' || !x.name.trim() || x.name.length > 60 ||
-      !Number.isSafeInteger(x.target) || Number(x.target) <= 0 || Number(x.target) > MAX_AMOUNT ||
+      !Number.isSafeInteger(x.target) || Number(x.target) <= 0 ||
       !Number.isSafeInteger(x.saved) || Number(x.saved) < 0 || Number(x.saved) > Number(x.target) ||
-      typeof x.currency !== 'string' || !Object.hasOwn(currencies, x.currency)) return null
+      typeof x.currency !== 'string' || !Object.hasOwn(currencies, x.currency) || Number(x.target) > savingsLimit(x.currency as Currency)) return null
     return x as Savings
   } catch { return null }
 }
@@ -134,5 +139,6 @@ export function savingsBlocks(goal: Savings) {
 }
 
 export function savingExample(currency: Currency) {
+  if (currency === 'LAK') return { price: 100_000, earned: 10_000 }
   return currency === 'SEK' || currency === 'THB' ? { price: 100, earned: 10 } : { price: 20, earned: 2 }
 }
