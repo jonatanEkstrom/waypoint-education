@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
 
+import { formatJournalDate, journalDate } from '../lib/journal-date'
+
 const PRIMARY = '#9B8EC4'
 const PRIMARY_DARK = '#7B6BAA'
 const PRIMARY_BG = '#F0EBF9'
@@ -31,6 +33,7 @@ interface Child {
 interface JournalEntry {
   id: string
   date: string
+  created_at?: string
   city: string
   country: string
   text: string
@@ -79,11 +82,6 @@ function weekNumberToDate(n: number): Date {
 
 function fmt(d: Date): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-}
-
-function tryParseDate(s: string): Date {
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? new Date() : d
 }
 
 // ── Sub-components (defined outside to avoid re-renders) ──
@@ -192,7 +190,7 @@ export default function LAReportPage() {
       const [journalRes, plansRes, progressRes] = await Promise.all([
         supabase
           .from('journal_entries')
-          .select('id, date, city, country, text, story')
+          .select('id, date, city, country, text, story, created_at')
           .eq('user_id', userId)
           .eq('child_id', child.id)
           .order('created_at', { ascending: true }),
@@ -236,7 +234,8 @@ export default function LAReportPage() {
   let minDate: Date | null = null
   let maxDate: Date | null = null
   journal.forEach(e => {
-    const d = tryParseDate(e.date)
+    const d = journalDate(e.date, e.created_at)
+    if (!d) return
     if (!minDate || d < minDate) minDate = d
     if (!maxDate || d > maxDate) maxDate = d
   })
@@ -250,8 +249,8 @@ export default function LAReportPage() {
   // Group journal entries by month
   const byMonth: Record<string, JournalEntry[]> = {}
   journal.forEach(e => {
-    const d = tryParseDate(e.date)
-    const key = d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    const d = journalDate(e.date, e.created_at)
+    const key = d?.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) ?? 'Date not recorded'
     if (!byMonth[key]) byMonth[key] = []
     byMonth[key].push(e)
   })
@@ -432,7 +431,7 @@ export default function LAReportPage() {
                   <tbody>
                     {entries.map((e, i) => (
                       <tr key={e.id} style={{ borderBottom: `1px solid ${BEIGE_BORDER}`, background: i % 2 === 0 ? 'white' : BEIGE }}>
-                        <td style={{ padding: '9px 10px', verticalAlign: 'top', color: TEXT_MUTED, whiteSpace: 'nowrap' as const, width: '16%' }}>{e.date}</td>
+                        <td style={{ padding: '9px 10px', verticalAlign: 'top', color: TEXT_MUTED, whiteSpace: 'nowrap' as const, width: '16%' }}>{formatJournalDate(e.date, e.created_at)}</td>
                         <td style={{ padding: '9px 10px', verticalAlign: 'top', color: TEXT_MUTED, whiteSpace: 'nowrap' as const, width: '20%' }}>{[e.city, e.country].filter(Boolean).join(', ') || '—'}</td>
                         <td style={{ padding: '9px 10px', verticalAlign: 'top', color: TEXT, lineHeight: 1.55 }}>{e.text}</td>
                       </tr>

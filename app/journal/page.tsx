@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
 
+import { formatJournalDate, localDateKey } from '../lib/journal-date'
+
 const PRIMARY = '#9B8EC4'
 const PRIMARY_DARK = '#7B6BAA'
 const PRIMARY_BG = '#F0EBF9'
@@ -32,6 +34,7 @@ export default function JournalPage() {
   const [child, setChild] = useState<any>(null)
   const [userId, setUserId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState(false)
   const [entries, setEntries] = useState<any[]>([])
   const [text, setText] = useState('')
   const [loading, setLoading] = useState(false)
@@ -41,9 +44,8 @@ export default function JournalPage() {
   const router = useRouter()
 
   useEffect(() => {
-    const stored = localStorage.getItem('activeChild')
     let selected: { id: string; user_id: string; name: string; city: string; country: string } | null = null
-    try { selected = JSON.parse(stored ?? 'null') } catch { /* Choose a profile below. */ }
+    try { selected = JSON.parse(localStorage.getItem('activeChild') ?? 'null') } catch { /* Choose a profile below. */ }
     if (!selected || !/^[a-f0-9-]{36}$/i.test(selected?.id ?? '')) { router.replace('/dashboard/children'); return }
     supabase.auth.getUser().then(({ data }) => {
       const id = data.user?.id
@@ -61,6 +63,7 @@ export default function JournalPage() {
 
   async function loadEntries(uid: string, childId: string) {
     setLoading(true)
+    setLoadError(false)
     try {
       const { data, error } = await supabase
         .from('journal_entries')
@@ -70,8 +73,8 @@ export default function JournalPage() {
         .order('created_at', { ascending: false })
       if (error) throw error
       setEntries(data || [])
-    } catch (e) {
-      console.error(e)
+    } catch {
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -87,7 +90,7 @@ export default function JournalPage() {
         child_id: child.id,
         city: child?.city,
         country: child?.country,
-        date: new Date().toLocaleDateString(),
+        date: localDateKey(),
         text: text.trim(),
         story: null,
         tags: selectedTags,
@@ -121,12 +124,13 @@ export default function JournalPage() {
   }
 
   async function deleteEntry(id: string) {
+    setError('')
     try {
       const { error } = await supabase.from('journal_entries').delete().eq('id', id).select('id').single()
       if (error) throw error
       setEntries(prev => prev.filter(e => e.id !== id))
-    } catch (e) {
-      console.error(e)
+    } catch {
+      setError('Could not delete the entry. Please try again.')
     }
   }
 
@@ -198,6 +202,10 @@ export default function JournalPage() {
             <div style={{ fontSize: 40, marginBottom: 12 }}>📖</div>
             <p style={{ color: TEXT_MUTED }}>Loading journal...</p>
           </div>
+        ) : loadError ? (
+          <div role="alert"><p>Could not load your journal entries.</p>
+            <button className="underline" onClick={() => { if (userId && child?.id) void loadEntries(userId, child.id) }}>Try again</button>
+          </div>
         ) : entries.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 40, color: TEXT_MUTED }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}>✏️</div>
@@ -209,7 +217,7 @@ export default function JournalPage() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' as const }}>
                   <span style={{ padding: '4px 12px', borderRadius: 100, background: PRIMARY_BG, color: PRIMARY, fontSize: 12, fontWeight: 700, border: `1px solid ${PRIMARY_BORDER}` }}>📍 {entry.city}</span>
-                  <span style={{ padding: '4px 12px', borderRadius: 100, background: BEIGE, color: TEXT_MUTED, fontSize: 12, fontWeight: 700, border: `1px solid ${BEIGE_BORDER}` }}>📅 {entry.date}</span>
+                  <span style={{ padding: '4px 12px', borderRadius: 100, background: BEIGE, color: TEXT_MUTED, fontSize: 12, fontWeight: 700, border: `1px solid ${BEIGE_BORDER}` }}>📅 {formatJournalDate(entry.date, entry.created_at)}</span>
                 </div>
                 <button onClick={() => deleteEntry(entry.id)}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: BEIGE_BORDER, padding: 4 }}>🗑</button>
