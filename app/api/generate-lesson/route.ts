@@ -4,6 +4,9 @@ import Anthropic from '@anthropic-ai/sdk'
 import { nextGoal } from '@/app/lib/server/next-goal'
 import { requireAccess } from '@/app/lib/server/access'
 import { quickCheckForGoal } from '@/app/lib/lesson-quick-check'
+import { laoCashLessonForGoal } from '@/app/lib/server/lao-cash-lessons'
+import { defaultCurrency } from '@/app/dashboard/money-model'
+import { fieldMissionForGoal, placeMissionForGoal } from '@/app/lib/server/place-missions'
 import { earlyLearningStarter } from '@/app/lib/server/early-learning-starters'
 
 import { curriculumBand, teachingGuidance, CURRICULUM_SUBJECTS } from '@/app/lib/curriculum'
@@ -54,9 +57,23 @@ export async function POST(request: NextRequest) {
 
     const variant = needsReview ? 'review' : 'lesson'
     const quickCheck = quickCheckForGoal(concept.concept_key, needsReview)
+    const context = { city: child.city, country: child.country, band, goal: concept.concept_key,
+      readingLevel: child.reading_level }
+    const placeMission = placeMissionForGoal(context)
+    const fieldMission = placeMission ? null : fieldMissionForGoal(context)
     function lessonResponse(content: Record<string, unknown>) {
-      return NextResponse.json(quickCheck ? { ...content, quick_check: quickCheck } : content)
+      // Rebuild from the current profile on every response, including cache hits.
+      // Never persist this with the lesson or let generated content supply a mission.
+      const response: Record<string, unknown> = { ...content, ...(quickCheck ? { quick_check: quickCheck } : {}) }
+      delete response.place_mission
+      delete response.field_mission
+      return NextResponse.json({ ...response,
+        ...(placeMission ? { place_mission: placeMission } : {}),
+        ...(fieldMission ? { field_mission: fieldMission } : {}),
+      })
     }
+    const localCash = defaultCurrency(child.country) === 'LAK' ? laoCashLessonForGoal(concept.concept_key) : null
+    if (localCash) return lessonResponse({ ...localCash, concept_id: concept.id })
     const cache = () => supabase.from('saved_lessons')
     const { data: existing, error: cacheError } = await cache().select('content')
       .match({ child_id, concept_id: concept.id, variant }).maybeSingle()
@@ -111,7 +128,8 @@ Reading level: ${child.reading_level || "unspecified"}
 Preferred focus time: ${child.focus_time || "unspecified"}. Use the shorter of this and the teaching guidance; split longer work into steps with movement breaks.
 ${readTogether ? 'The age guidance takes priority over any example length or format below. The adult-facing tip or success criterion may use fuller sentences.' : ''}
 
-Do not introduce, explain, or drift into any other topic or concept, even if it seems related. The child's city (${city}, ${country}) may only be used as a backdrop or setting for examples — it must never change the subject matter or pull in unrelated topics. Stay strictly within the bounds of the concept above for the entire lesson.`
+Do not introduce, explain, or drift into any other topic or concept, even if it seems related. The child's city (${city}, ${country}) may only be used as a backdrop or setting for examples — it must never change the subject matter or pull in unrelated topics. Stay strictly within the bounds of the concept above for the entire lesson.
+If using the location, make it matter to the task: ask the learner to notice, read or measure a nearby everyday feature or use a picture if needed. Use it only when this teaches the selected concept without adding another skill. Do not invent names, heights, counts, prices or other local facts; label any pretend example as a model, not as a fact about the place.`
 
     const userPrompt = `Create a short lesson for this learner on the concept "${concept.concept_name}". Return ONLY valid JSON, no markdown.
 
@@ -149,6 +167,8 @@ OUTPUT this exact JSON:
         typeof lesson.activity?.description !== 'string' || typeof lesson.check_for_understanding !== 'string') {
       throw new Error('Incomplete lesson')
     }
+    delete lesson.place_mission
+    delete lesson.field_mission
     return await saveLesson({ ...lesson, concept_id: concept.id })
   } catch (error: any) {
     console.error('[generate-lesson] Failed:', error?.code || error?.name)

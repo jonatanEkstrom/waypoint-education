@@ -16,7 +16,7 @@ test('currency and difficulty match the selected learner', () => {
 
 test('every question is payable and has one correct change option', () => {
   for (const currency of Object.keys(currencies)) {
-    assert.ok(currencies[currency].coins.includes(1))
+    if (currency !== 'LAK') assert.ok(currencies[currency].coins.includes(1))
     for (const level of ['starter', 'builder', 'challenge']) {
       for (let i = 0; i < 12; i++) {
         const { price, paid } = moneyRound(level, i, currency)
@@ -68,4 +68,17 @@ test('saving blocks fill without losing existing goals or rounding up the last b
   assert.deepEqual(savingsBlocks(goal), [100, 100, 50, 0, 0, 0, 0, 0, 0, 0])
   assert.deepEqual(savingsBlocks({ ...goal, target: 3, saved: 2 }), [100, 100, 0])
   assert.ok(savingsBlocks({ ...goal, saved: 2000 }).every(n => n === 100))
+})
+
+test('Lao kip uses real banknote denominations and no coins', () => {
+  assert.equal(defaultCurrency('Laos'), 'LAK')
+  assert.equal(defaultCurrency('Lao People’s Democratic Republic'), 'LAK')
+  assert.deepEqual(currencies.LAK.coins, [])
+  assert.deepEqual(currencies.LAK.notes, [1000, 2000, 5000, 10000, 20000])
+  const round = moneyRound('builder', 0, 'LAK')
+  assert.equal(round.price, 12000)
+  assert.equal(round.paid, 20000)
+  assert.deepEqual(changeOptions(round.paid - round.price, 0, 1000), [8000, 10000, 7000])
+  assert.ok(readSavings(JSON.stringify({ name: 'Book', currency:'LAK', target: 2_000_000, saved: 10_000 })))
+  assert.equal(readSavings('{"name":"Book","currency":"SEK","target":2000000,"saved":10000}'), null)
 })
