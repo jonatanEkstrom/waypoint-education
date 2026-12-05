@@ -690,7 +690,7 @@ export default function LessonDashboard({ accountId, trialEndsAt, selectedChild 
                   {showMoney ? 'Close money practice' : 'Mathematics · Money'}
                 </button>
                 <div id="money-practice-panel" hidden={!showMoney}>
-                  {showMoney && <MoneyPractice key={`${accountId}:${child.id}`} band={band} country={child.country} storageKey={`waypoint:money:v1:${accountId}:${child.id}`} />}
+                  {showMoney && <MoneyPractice key={`${accountId}:${child.id}:${child.country ?? ''}`} band={band} country={child.country} storageKey={`waypoint:money:v1:${accountId}:${child.id}`} />}
                 </div>
               </section>
             )}

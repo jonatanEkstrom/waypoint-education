@@ -4,16 +4,24 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { changeOptions, currencies, defaultCurrency, moneyLevel, moneyMission, moneyRound, readSavings, savingExample, savingsBlocks, savingsLimit, savingsProgress, wholeAmount } from './money-model'
 import type { Currency, Savings } from './money-model'
+import CurrencyDiscovery from './currency-discovery'
+import CurrencyObservation from './currency-observation'
+import { activeCurrencyCodes } from './currency-reference'
 import styles from './money-practice.module.css'
 
-type Mode = 'mission' | 'pay' | 'change' | 'save'
+type Mode = 'currency' | 'mission' | 'pay' | 'change' | 'save'
 const modes: { id: Mode; name: string }[] = [
-  { id: 'mission', name: 'Money mission' }, { id: 'pay', name: 'Pay with coins' }, { id: 'change', name: 'Find the change' }, { id: 'save', name: 'My savings goal' },
+  { id: 'currency', name: 'Discover the currency' }, { id: 'mission', name: 'Money mission' }, { id: 'pay', name: 'Pay with coins' }, { id: 'change', name: 'Find the change' }, { id: 'save', name: 'My savings goal' },
 ]
 
 export default function MoneyPractice({ band, country, storageKey }: { band: string; country: string | null; storageKey: string }) {
-  const [mode, setMode] = useState<Mode>('mission')
-  const [currency, setCurrency] = useState<Currency>(() => defaultCurrency(country))
+  const codes = activeCurrencyCodes(country)
+  const local = codes.length === 1 && Object.hasOwn(currencies, codes[0]) ? codes[0] as Currency : null
+  const [mode, setMode] = useState<Mode>('currency')
+  const [currency, setCurrency] = useState<Currency | null>(local)
+  const selectedCurrency = currency ?? defaultCurrency(country)
+  const noteCurrency = selectedCurrency === 'LAK' || selectedCurrency === 'CNY'
+  const showPicker = mode !== 'save' && (mode !== 'currency' || codes.length === 0)
   const [goal, setGoal] = useState<Savings | null>(() => {
     try { return readSavings(window.localStorage.getItem(storageKey)) } catch { return null }
   })
@@ -22,18 +30,28 @@ export default function MoneyPractice({ band, country, storageKey }: { band: str
     <p>Play shop, make choices and save for something you want.</p>
     {level === 'starter' && <p className={styles.note}>Grown-up: read the question together. Try using real money or pretend counters.</p>}
     <div role="group" aria-label="Money activities" className={styles.actions}>
-      {modes.map(({ id, name }) => <button type="button" key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>{id === 'pay' && currency === 'LAK' ? 'Pay with notes' : name}</button>)}
+      {modes.map(({ id, name }) => <button type="button" key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>{id === 'pay' && noteCurrency ? 'Pay with notes' : name}</button>)}
     </div>
-    {mode !== 'save' && <label className={styles.field}>
+    {!currency && mode !== 'save' && (mode !== 'currency' || codes.length === 0) && <p className={styles.note}>
+      {codes.length ? 'Choose a practice currency for this shop. This does not change your country’s currency.' :
+        'No local currency could be matched. Choose a currency for practice, or check the country saved in the learner profile.'}
+    </p>}
+    {showPicker && <label className={styles.field}>
       Practice currency
-      <select value={currency} onChange={e => setCurrency(e.target.value as Currency)}>
+      <select value={currency ?? ''} onChange={e => setCurrency(e.target.value as Currency)}>
+        {!currency && <option value="" disabled>Select a currency</option>}
         {Object.entries(currencies).map(([code, item]) => <option key={code} value={code}>{item.label} ({code})</option>)}
       </select>
     </label>}
     {mode === 'save'
-      ? <SavingsGame currency={currency} level={level} goal={goal} onGoal={setGoal} storageKey={storageKey} />
-      : mode === 'mission' ? <MoneyMission key={`${band}:${currency}`} band={band} currency={currency} onSave={() => setMode('save')} />
-      : <ShopGame key={`${mode}:${currency}`} mode={mode} level={level} currency={currency} />}
+      ? <SavingsGame currency={selectedCurrency} level={level} goal={goal} onGoal={setGoal} storageKey={storageKey} />
+      : mode === 'currency' && !local && codes.length > 0
+        ? <CurrencyObservation key={`${band}:${codes.join(',')}`} codes={codes} band={band} />
+        : mode === 'currency' && (local || currency)
+          ? <CurrencyDiscovery key={`${band}:${local ?? currency}`} band={band} currency={local ?? selectedCurrency} isLocal={!!local} />
+          : !currency ? null
+          : mode === 'mission' ? <MoneyMission key={`${band}:${currency}`} band={band} currency={currency} onSave={() => setMode('save')} />
+          : mode === 'pay' || mode === 'change' ? <ShopGame key={`${mode}:${currency}`} mode={mode} level={level} currency={currency} /> : null}
   </div>
 }
 
@@ -94,11 +112,11 @@ function ShopGame({ mode, level, currency }: { mode: 'pay' | 'change'; level: Re
   const { item, price, paid } = moneyRound(level, index, currency)
   const change = paid - price
   const total = coins.reduce((sum, coin) => sum + coin, 0)
-  const usesNotes = currency === 'LAK'
+  const usesNotes = currency === 'LAK' || currency === 'CNY'
   const piece = usesNotes ? 'note' : 'coin'
-  const options = changeOptions(change, index, usesNotes ? 1000 : 1)
-  const denominations = usesNotes ? currencies.LAK.notes : currencies[currency].coins
-  const maxCoins = price + (usesNotes ? 20_000 : 10)
+  const options = changeOptions(change, index, currency === 'LAK' ? 1000 : 1)
+  const denominations = currency === 'LAK' || currency === 'CNY' ? currencies[currency].notes : currencies[currency].coins
+  const maxCoins = price + (currency === 'LAK' ? 20_000 : 10)
   const amountLabel = (amount: number) => usesNotes ? amount.toLocaleString('en-US') : amount
 
   function checkPrice() {
