@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireUser, getAccessProfile, hasAccess } from '@/app/lib/server/access'
-import { isOfferLive, ensureFirstPeriodCoupon } from '@/app/lib/server/offer'
+import { firstPeriodOfferEligible, ensureFirstPeriodCoupon } from '@/app/lib/server/offer'
 
 // Server-side allow-list. The client may only pick a plan, never an arbitrary price.
 const PRICES: Record<'monthly' | 'quarterly' | 'yearly', string> = {
@@ -18,6 +19,27 @@ const EXTRA_CHILD_PRICE: Record<string, { unit_amount: number; interval: 'month'
 
 const INCLUDED_CHILDREN = 4
 const MAX_CHILDREN = 12
+
+async function getBillingProfile(admin: SupabaseClient, userId: string) {
+  const { data, error } = await admin
+    .from('profiles').select('stripe_customer_id, stripe_subscription_id').eq('id', userId).maybeSingle()
+  if (error) throw new Error('Could not verify billing history')
+  return data
+}
+
+export async function GET() {
+  const headers = { 'Cache-Control': 'private, no-store' }
+  try {
+    const guard = await requireUser()
+    if ('response' in guard) {
+      return NextResponse.json({ offerEligible: null }, { status: 401, headers })
+    }
+    const profile = await getBillingProfile(guard.admin, guard.user.id)
+    return NextResponse.json({ offerEligible: firstPeriodOfferEligible(profile?.stripe_subscription_id) }, { headers })
+  } catch {
+    return NextResponse.json({ error: 'Could not verify offer eligibility' }, { status: 503, headers })
+  }
+}
 
 export async function POST(req: NextRequest) {
   const guard = await requireUser()
@@ -44,8 +66,11 @@ export async function POST(req: NextRequest) {
 
     const profile = await getAccessProfile(admin, user.id)
     // Reuse the existing Stripe customer instead of creating duplicates.
-    const { data: billingRow } = await admin
-      .from('profiles').select('stripe_customer_id, stripe_subscription_id').eq('id', user.id).maybeSingle()
+    const billingRow = await getBillingProfile(admin, user.id)
+    const offerEligible = firstPeriodOfferEligible(billingRow?.stripe_subscription_id)
+    if (typeof body.expected_offer === 'boolean' && body.expected_offer !== offerEligible) {
+      return NextResponse.json({ error: 'offer_changed' }, { status: 409 })
+    }
     const base = 'https://www.waypointeducation.world'
     if (billingRow?.stripe_subscription_id && billingRow.stripe_customer_id) {
       const current = await stripe.subscriptions.retrieve(billingRow.stripe_subscription_id)
@@ -58,18 +83,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Fail before creating a session (or a customer) if the coupon is misconfigured.
+    const discounts = offerEligible ? [{ coupon: await ensureFirstPeriodCoupon(stripe) }] : undefined
+
     let customerId = billingRow?.stripe_customer_id as string | undefined
     if (!customerId) {
       const customer = await stripe.customers.create({ email: user.email, metadata: { user_id: user.id } }, { idempotencyKey: `waypoint-customer-${user.id}` })
       customerId = customer.id
       await admin.from('profiles').upsert({ id: user.id, email: user.email, stripe_customer_id: customerId }, { onConflict: 'id' })
     }
-
-    // Launch offer: 50% off the first invoice for anyone who has never paid.
-    const neverPaid = !billingRow?.stripe_subscription_id
-    const discounts = isOfferLive() && neverPaid
-      ? [{ coupon: await ensureFirstPeriodCoupon(stripe) }]
-      : undefined
 
     const extraChild = EXTRA_CHILD_PRICE[billing]
     const extra = children - INCLUDED_CHILDREN

@@ -1,7 +1,8 @@
 'use client'
 import { deadlineSignal } from '../lib/request-deadline'
 import { useState, useEffect } from 'react'
-import { useOfferLive, halfPrice } from '../lib/offer'
+import { halfPrice } from '../lib/offer'
+import { useCheckoutOffer } from '../lib/use-checkout-offer'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
@@ -67,7 +68,8 @@ const EXTRA_CHILD_LABEL: Record<string, string> = {
 }
 
 export default function PricingPage() {
-  const offer = useOfferLive()
+  const { eligibility, refresh } = useCheckoutOffer()
+  const offer = eligibility === true
   const router = useRouter()
   const [loading, setLoading] = useState<string | null>(null)
   const [checkoutError, setCheckoutError] = useState('')
@@ -81,7 +83,7 @@ export default function PricingPage() {
     return () => window.removeEventListener('resize', check)
   }, [])
 
-  async function startTrial(priceId: string, planKey: string) {
+  async function subscribe(priceId: string, planKey: string) {
     setLoading(planKey)
     setCheckoutError('')
     try {
@@ -95,8 +97,13 @@ export default function PricingPage() {
         method: 'POST',
         signal: deadlineSignal(20_000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ price_id: priceId, children, billing: planKey }),
+        body: JSON.stringify({ price_id: priceId, children, billing: planKey, expected_offer: eligibility ?? undefined }),
       })
+      if (res.status === 409) {
+        setCheckoutError('Your offer eligibility changed. Review the updated prices before continuing.')
+        await refresh()
+        return
+      }
       const data = await res.json()
       if (!res.ok || !data.url) throw new Error('Checkout unavailable')
       window.location.assign(data.url)
@@ -125,7 +132,7 @@ export default function PricingPage() {
       {/* Header */}
       <div style={{ background: `linear-gradient(135deg, ${PRIMARY_BG} 0%, #EDF7F2 50%, #FFF8EC 100%)`, padding: isMobile ? '48px 16px 40px' : '80px 24px 64px', textAlign: 'center' }}>
         <div style={{ display: 'inline-block', background: '#EDF7F2', color: GREEN_DARK, padding: '6px 16px', borderRadius: 100, fontSize: 13, fontWeight: 700, marginBottom: 16, border: `1px solid ${GREEN}` }}>
-          {offer ? '🎁 New customers: first billing period 50% off' : '🎁 Your free trial has ended'}
+          {offer ? '🎁 New customers: first billing period 50% off' : 'Subscription plans'}
         </div>
         <h1 style={{ fontFamily: 'Georgia,serif', fontSize: isMobile ? 30 : 48, lineHeight: 1.15, marginBottom: 16, color: TEXT }}>
           Simple, transparent pricing
@@ -191,7 +198,7 @@ export default function PricingPage() {
               )}
               {offer && (
                 <div style={{ fontSize: 13, color: GREEN_DARK, fontWeight: 700, marginBottom: children > 4 ? 4 : 20 }}>
-                  First {plan.billing.replace('/', '')}: €{halfPrice(plan.price)} (50% off)
+                  Base plan, first {plan.billing.replace('/', '')}: €{halfPrice(plan.price)} (50% off)
                 </div>
               )}
               {children > 4 && (
@@ -209,7 +216,7 @@ export default function PricingPage() {
               </ul>
 
               <button
-                onClick={() => startTrial(plan.priceId, plan.key)}
+                onClick={() => subscribe(plan.priceId, plan.key)}
                 disabled={loading !== null}
                 style={{
                   width: '100%',
@@ -226,7 +233,7 @@ export default function PricingPage() {
                   transition: 'all 0.15s',
                 }}
               >
-                {loading === plan.key ? 'Redirecting...' : offer ? 'Get 50% off first period →' : 'Subscribe →'}
+                {loading === plan.key ? 'Redirecting...' : offer ? 'Get 50% off first period →' : 'Continue to payment →'}
               </button>
             </div>
           ))}
