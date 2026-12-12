@@ -1,7 +1,8 @@
 'use client'
 import { deadlineSignal } from '../lib/request-deadline'
 import { useState, useEffect } from 'react'
-import { useOfferLive, halfPrice } from '../lib/offer'
+import { halfPrice } from '../lib/offer'
+import { useCheckoutOffer } from '../lib/use-checkout-offer'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
@@ -66,7 +67,8 @@ const FEATURES = [
 ]
 
 export default function SubscribePage() {
-  const offer = useOfferLive()
+  const { eligibility, refresh } = useCheckoutOffer()
+  const offer = eligibility === true
   const router = useRouter()
   const [loading, setLoading] = useState<string | null>(null)
   const [checkoutError, setCheckoutError] = useState('')
@@ -94,8 +96,13 @@ export default function SubscribePage() {
         method: 'POST',
         signal: deadlineSignal(20_000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ price_id: priceId, billing: planKey }),
+        body: JSON.stringify({ price_id: priceId, billing: planKey, expected_offer: eligibility ?? undefined }),
       })
+      if (res.status === 409) {
+        setCheckoutError('Your offer eligibility changed. Review the updated prices before continuing.')
+        await refresh()
+        return
+      }
       const data = await res.json()
       if (!res.ok || !data.url) throw new Error('Checkout unavailable')
       window.location.assign(data.url)
@@ -130,7 +137,7 @@ export default function SubscribePage() {
       {/* Hero */}
       <div style={{ background: `linear-gradient(135deg, ${PRIMARY_BG} 0%, #EDF7F2 50%, #FFF8EC 100%)`, padding: isMobile ? '48px 16px 40px' : '72px 24px 56px', textAlign: 'center' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: BEIGE_CARD, color: TEXT_MUTED, padding: '8px 18px', borderRadius: 100, fontSize: 13, fontWeight: 700, marginBottom: 24, border: `2px solid ${BEIGE_BORDER}`, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-          <span style={{ fontSize: 16 }}>{offer ? '🎁' : '⏰'}</span> {offer ? 'New customers: first billing period 50% off' : 'Your 10-day free trial has ended'}
+          <span style={{ fontSize: 16 }}>{offer ? '🎁' : '⏰'}</span> {offer ? 'New customers: first billing period 50% off' : 'Subscription plans'}
         </div>
         <h1 style={{ fontFamily: 'Georgia,serif', fontSize: isMobile ? 28 : 44, lineHeight: 1.15, marginBottom: 16, color: TEXT }}>
           Keep the adventure going.
@@ -192,7 +199,7 @@ export default function SubscribePage() {
                   { width: '100%', padding: '14px', borderRadius: 100, border: 'none', background: plan.highlight ? PRIMARY : BEIGE_BORDER, color: plan.highlight ? 'white' : TEXT, fontSize: 14, fontWeight: 800, fontFamily: 'inherit', opacity: loading !== null ? 0.7 : 1, cursor: loading !== null ? 'wait' as const : 'pointer' },
                   { background: plan.highlight ? PRIMARY_DARK : '#d5cdc3' }
                 )}>
-                {loading === plan.key ? 'Redirecting...' : offer ? `Start for €${halfPrice(plan.amount)} →` : 'Subscribe →'}
+                {loading === plan.key ? 'Redirecting...' : offer ? `Start for €${halfPrice(plan.amount)} →` : 'Continue to payment →'}
               </button>
             </div>
           ))}
